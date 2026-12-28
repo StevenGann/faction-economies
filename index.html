@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Faction Economies — a Skyrim prosperity model</title>
+  </head>
+  <body>
+    <header class="top">
+      <div class="brand">
+        <h1>Faction Economies</h1>
+        <p>Skyrim prosperity model — scalar nodes, signed edges, three drivers.</p>
+      </div>
+      <div class="clock">
+        <span id="day">Day 0</span>
+        <div class="ticks">
+          <button data-days="1">+1 day</button>
+          <button data-days="7">+7</button>
+          <button data-days="30">+30</button>
+          <button data-days="365">+365</button>
+          <button id="reset" class="ghost">Reset</button>
+        </div>
+      </div>
+    </header>
+    <main>
+      <aside class="panel left">
+        <h2>Player activity</h2>
+        <p class="hint">Buying and selling is the lever: pick a node and a size, and one day passes.</p>
+        <label class="field"><span>Node</span><select id="ev-node"></select></label>
+        <label class="field"><span>Delta</span><input id="ev-delta" type="number" value="6" min="-30" max="30" step="1" /></label>
+        <button id="ev-apply">Apply — one day</button>
+        <ul id="ev-log" class="log"></ul>
+
+        <h2>Narrative</h2>
+        <div id="narratives"></div>
+
+        <h2>Model</h2>
+        <label class="field"><span>Noise</span><input id="noise" type="range" min="0" max="3" step="0.05" /></label>
+        <label class="field"><span>Anchor</span><input id="relax" type="range" min="0" max="0.3" step="0.005" /></label>
+        <p class="hint">Noise is the daily random walk. The anchor pulls each node toward its own resting activity.</p>
+      </aside>
+
+      <section class="mapwrap">
+        <canvas id="map"></canvas>
+        <div id="tip" class="tip" hidden></div>
+      </section>
+
+      <aside class="panel right">
+        <h2 id="sel-name">Select a node</h2>
+        <p id="sel-kind" class="hint"></p>
+        <p id="sel-value" class="value"></p>
+        <canvas id="chart"></canvas>
+        <h2>Top movers, 7 days</h2>
+        <ul id="movers" class="movers"></ul>
+      </aside>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

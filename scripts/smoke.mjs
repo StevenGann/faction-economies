@@ -1,0 +1,136 @@
+import { tick, createState, tierOf, TIERS, clamp } from "../src/core/engine.ts";
+import { mulberry32 } from "../src/core/rng.ts";
+import { skyrim, narratives } from "../src/data/skyrim.ts";
+
+let failed = 0;
+function check(name, cond, detail = "") {
+  if (cond) {
+    console.log(`ok   ${name}`);
+  } else {
+    failed += 1;
+    console.log(`FAIL ${name}${detail ? " — " + detail : ""}`);
+  }
+}
+
+// --- the data is a coherent graph -------------------------------------------
+const ids = new Set(skyrim.nodes.map((n) => n.id));
+check("node ids are unique", ids.size === skyrim.nodes.length);
+const dangling = skyrim.edges.filter((e) => !ids.has(e.a) || !ids.has(e.b));
+check("every edge points at a real node", dangling.length === 0, JSON.stringify(dangling.slice(0, 3)));
+check(
+  "no self edges",
+  skyrim.edges.every((e) => e.a !== e.b),
+);
+check(
+  "strengths are positive fractions",
+  skyrim.edges.every((e) => e.strength > 0 && e.strength <= 1),
+);
+check(
+  "signs are +1 or -1",
+  skyrim.edges.every((e) => e.sign === 1 || e.sign === -1),
+);
+check(
+  "values start in range",
+  skyrim.nodes.every((n) => n.prosperity >= 0 && n.prosperity <= 100 && n.resting >= 0 && n.resting <= 100),
+);
+check(
+  "positions are on the map",
+  skyrim.nodes.every((n) => n.x >= 0 && n.x <= 1 && n.y >= 0 && n.y <= 1),
+);
+check(
+  "narrative nodes exist",
+  narratives.every((na) => na.effects.every((p) => ids.has(p.node))),
+);
+
+// --- determinism -------------------------------------------------------------
+function run(world, days, seed, extras = {}) {
+  const rng = mulberry32(seed);
+  let state = createState(world);
+  for (let i = 0; i < days; i += 1) state = tick(world, state, { rng, ...extras });
+  return state;
+}
+const a = run(skyrim, 120, 7);
+const b = run(skyrim, 120, 7);
+check("same seed, same state", JSON.stringify(a.values) === JSON.stringify(b.values));
+const c = run(skyrim, 120, 8);
+check("different seed, different state", JSON.stringify(a.values) !== JSON.stringify(c.values));
+const split = (() => {
+  const rng = mulberry32(7);
+  let state = createState(skyrim);
+  for (let i = 0; i < 60; i += 1) state = tick(skyrim, state, { rng });
+  for (let i = 0; i < 60; i += 1) state = tick(skyrim, state, { rng });
+  return state;
+})();
+check("60 + 60 ticks equals 120", JSON.stringify(split.values) === JSON.stringify(a.values));
+
+// --- the edge pass -----------------------------------------------------------
+const pair = (sign, strength) => ({
+  name: "pair",
+  nodes: [
+    { id: "hi", name: "hi", kind: "hold", x: 0, y: 0, prosperity: 80, resting: 80 },
+    { id: "lo", name: "lo", kind: "hold", x: 1, y: 1, prosperity: 30, resting: 30 },
+  ],
+  edges: [{ a: "hi", b: "lo", sign, strength }],
+  noise: 0,
+  relax: 0,
+});
+const p1 = pair(1, 0.2);
+let s1 = createState(p1);
+const rng0 = () => 0.5;
+s1 = tick(p1, s1, { rng: rng0 });
+check("positive edge closes the gap", s1.values.hi < 80 && s1.values.lo > 30,
+  JSON.stringify(s1.values));
+const p2 = pair(-1, 0.2);
+let s2 = createState(p2);
+for (let i = 0; i < 50; i += 1) s2 = tick(p2, s2, { rng: rng0 });
+check(
+  "negative edge drives the pair to a zero-sum split",
+  Math.abs(s2.values.hi + s2.values.lo - 100) < 1,
+  `sum=${(s2.values.hi + s2.values.lo).toFixed(2)}`,
+);
+
+// --- clamp, events, narrative pressure --------------------------------------
+const one = {
+  name: "one",
+  nodes: [{ id: "x", name: "x", kind: "hold", x: 0, y: 0, prosperity: 96, resting: 96 }],
+  edges: [],
+  noise: 0,
+  relax: 0,
+};
+let s3 = tick(one, createState(one), { rng: rng0, events: [{ node: "x", delta: 20 }] });
+check("clamped at 100", s3.values.x === 100, String(s3.values.x));
+const capped = tick(one, createState(one), {
+  rng: rng0,
+  pressures: [{ node: "x", mode: "cap", resting: 40, rate: 0.5 }],
+});
+check("cap pressure pulls down only when above resting", capped.values.x < 96 && capped.values.x > 40,
+  String(capped.values.x));
+
+// --- the world at rest -------------------------------------------------------
+const s365 = run(skyrim, 365, 20261228);
+const vals = Object.values(s365.values);
+check("365 days stay in range", vals.every((v) => v >= 0 && v <= 100));
+const mean = vals.reduce((x, y) => x + y, 0) / vals.length;
+const spread = Math.max(...vals) - Math.min(...vals);
+check("365 days keep a spread", spread > 10, `mean=${mean.toFixed(1)} spread=${spread.toFixed(1)}`);
+check("day counter", s365.day === 365, String(s365.day));
+
+const tiers = TIERS.map((t) => t.key);
+check("tier lookup covers 0..100",
+  tierOf(0).key === "destitute" && tierOf(100).key === "thriving" &&
+  tierOf(30).key === "struggling" && tierOf(45).key === "steady" &&
+  tierOf(55).key === "prospering");
+check("clamp", clamp(-5) === 0 && clamp(150) === 100 && clamp(42) === 42);
+
+// --- an event leaves a mark ---------------------------------------------------
+const rngA = mulberry32(3);
+let sEv = createState(skyrim);
+sEv = tick(skyrim, sEv, { rng: rngA, events: [{ node: "belethors", delta: 25 }] });
+const rngB = mulberry32(3);
+let sNo = createState(skyrim);
+sNo = tick(skyrim, sNo, { rng: rngB });
+check("an event moves its node", sEv.values.belethors - sNo.values.belethors > 20,
+  String(sEv.values.belethors - sNo.values.belethors));
+
+console.log(`\n${failed === 0 ? "PASS" : "FAIL"} — ${failed} failed`);
+process.exit(failed === 0 ? 0 : 1);
