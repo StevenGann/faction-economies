@@ -2,7 +2,7 @@
 
 A prosperity model for Skyrim's economic actors, and a web prototype that runs it.
 
-**Live:** https://stevengan.github.io/faction-economies/
+**Live:** https://stevengann.com/faction-economies/
 
 This is the **prototype** for a Skyrim mod idea: every hold, capital, village, farm, mine, shop,
 guild, bandit band and army gets one **prosperity scalar** (0–100); signed **edges** link them;
