@@ -2,6 +2,9 @@
 
 The model, its drivers, and the decisions made for the first cut.
 
+Balance for the first **365 game days** of a playthrough. Check how soon a change is
+visible and how quickly it fades. The simulator can keep advancing past day 365.
+
 ## The model
 
 - **One scalar per node, 0–100.** Prosperity is throughput, not stock: a hold that hoards gold and
@@ -93,7 +96,7 @@ The scalar maps to five tiers, which are what a game build would read out as wor
 | prospering | 50–64 |
 | thriving | 65–100 |
 
-The boundaries were placed on the prototype's 365-day distribution, not derived from gameplay.
+The boundaries are provisional estimates from the prototype's distribution.
 
 ## The data (Skyrim)
 
@@ -112,9 +115,8 @@ Hjaalmarch, Falkreath, the Reach.
 
 Authored edge weights are relative (0.1 strong, 0.03 thin); `COUPLING = 0.15` converts each weight
 into the fraction of the gap moved per day, so a node with half a dozen links still moves at a pace
-the eye can follow. `noise = 1` and the anchor table above were chosen from a sweep so the map
-keeps its spread around the authored values (tier-coloured, sd ≈ 12 after three years, nothing on
-the rails) instead of collapsing or exploding.
+the eye can follow. With `noise = 1` and the anchors above, the standard deviation across
+nodes averaged 12.3 points on day 365 in the [32 baseline runs](skyrim-dependencies.md#measurements-and-checks).
 
 ## Narrative events modelled so far
 
@@ -129,11 +131,15 @@ the rails) instead of collapsing or exploding.
 
 ## Open questions
 
+[Skyrim dependency review](skyrim-dependencies.md) recommends answers to these questions,
+with UESP sources, simulation results and proposed checks. The questions below describe
+the running prototype.
+
 - How strong should the outside money be? The pinned value (62) and the edge weights into the
   Imperial holds are guesses — they set both the level Haafingar sits at and how much the Empire
   lifts a hold it garrisons.
-- The Dark Brotherhood's noise ramp has no ceiling: at 0.005 a day the map reaches the rails after
-  about two years. Cap the noise, or let a long-served destruction keep destabilising?
+- Should destroying the Dark Brotherhood affect every node, or only locations and
+  businesses tied to its contracts? Compare early and late completions by day 365.
 - The war relationship strength: a hold under occupation should stop feeding its own Stormcloak
   camp (per-hold camp nodes, next pass), not suppress the faction node in every hold.
 - Whether a single "Stormcloak Army" node is coarse enough to keep: camps per hold are the agreed

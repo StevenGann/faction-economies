@@ -26,7 +26,8 @@ npm run smoke      # headless model checks, no browser needed
 
 ## What you can do on the page
 
-- **Advance time** — +1 / +7 / +30 / +365 days. The tick is one game day.
+- **Advance time** — +1 / +7 / +30 / +365 days. Balance is evaluated over the first
+  in-game year. You can keep advancing after that.
 - **Player activity** — pick any node, pick a delta, and apply it; one day passes. (Selling an
   enchanted sword to Belethor's General Goods is `belethors +6`.)
 - **Narrative** — toggle events like *Whiterun Hold falls to the Empire*, *Famine in the Reach*,

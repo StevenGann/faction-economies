@@ -121,13 +121,14 @@ check("cap pressure pulls down only when above resting", capped.values.x < 96 &&
   String(capped.values.x));
 
 // --- the world at rest -------------------------------------------------------
-const s365 = run(skyrim, 365, 20261228);
-const vals = Object.values(s365.values);
-check("365 days stay in range", vals.every((v) => v >= 0 && v <= 100));
+const horizon = 365;
+const baseline = run(skyrim, horizon, 20261228);
+const vals = Object.values(baseline.values);
+check(`day ${horizon} values in range`, vals.every((v) => v >= 0 && v <= 100));
 const mean = vals.reduce((x, y) => x + y, 0) / vals.length;
 const spread = Math.max(...vals) - Math.min(...vals);
-check("365 days keep a spread", spread > 10, `mean=${mean.toFixed(1)} spread=${spread.toFixed(1)}`);
-check("day counter", s365.day === 365, String(s365.day));
+check(`day ${horizon} keeps a spread`, spread > 10, `mean=${mean.toFixed(1)} spread=${spread.toFixed(1)}`);
+check("day counter", baseline.day === horizon, String(baseline.day));
 
 const tiers = TIERS.map((t) => t.key);
 check("tier lookup covers 0..100",
@@ -179,8 +180,8 @@ function banditMean(days, extras) {
   const b = skyrim.nodes.filter((n) => n.kind === "bandit").map((n) => st.values[n.id]);
   return b.reduce((x, y) => x + y, 0) / b.length;
 }
-const b0 = banditMean(300, {});
-const bTG = banditMean(300, { narratives: [tg] });
+const b0 = banditMean(horizon, {});
+const bTG = banditMean(horizon, { narratives: [tg] });
 check("a restored Thieves Guild presses bandits down", bTG < b0 - 3,
   `base=${b0.toFixed(1)} tg=${bTG.toFixed(1)}`);
 
