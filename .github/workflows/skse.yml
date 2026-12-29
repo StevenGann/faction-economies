@@ -1,4 +1,4 @@
-name: Build SKSE diagnostic plugin
+name: Build Faction Economies FOMOD
 
 on:
   push:
@@ -18,6 +18,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
       - run: cmake -S . -B build/skse -G "Visual Studio 17 2022" -A x64 -DECONOMIES_SKSE=ON
       - run: cmake --build build/skse --config Release --parallel
       - run: ctest --test-dir build/skse -C Release --output-on-failure

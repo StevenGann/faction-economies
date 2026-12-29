@@ -1,0 +1,30 @@
+{
+  "$schema": "https://raw.githubusercontent.com/Exit-9B/MCM-Helper/main/docs/config.schema.json",
+  "modName": "FactionEconomiesCoreMCM",
+  "displayName": "Faction Economies Core",
+  "cursorFillMode": "topToBottom",
+  "content": [
+    { "type": "header", "text": "Daily simulation" },
+    {
+      "id": "SeasonScale", "type": "slider", "text": "Seasonal effects",
+      "help": "Scale seasonal changes in each economy's target prosperity. Set to 0% to remove seasonal effects. Applies from the next simulated day.",
+      "valueOptions": { "sourceType": "GlobalValue", "sourceForm": "FactionEconomiesCoreMCM.esp|801", "defaultValue": 100, "min": 0, "max": 200, "step": 5, "formatString": "{0}%" }
+    },
+    {
+      "id": "RelaxScale", "type": "slider", "text": "Recovery rate",
+      "help": "How quickly prosperity returns toward its target. At 0%, trade and other pressures still affect the economy.",
+      "valueOptions": { "sourceType": "GlobalValue", "sourceForm": "FactionEconomiesCoreMCM.esp|802", "defaultValue": 100, "min": 0, "max": 200, "step": 5, "formatString": "{0}%" }
+    },
+    {
+      "id": "NoiseScale", "type": "slider", "text": "Random fluctuations",
+      "help": "Scale random daily changes. Set to 0% for no random fluctuations. The default of 100% matches the web simulation.",
+      "valueOptions": { "sourceType": "GlobalValue", "sourceForm": "FactionEconomiesCoreMCM.esp|803", "defaultValue": 100, "min": 0, "max": 200, "step": 5, "formatString": "{0}%" }
+    },
+    { "type": "header", "position": 1, "text": "Diagnostics" },
+    {
+      "id": "Report", "type": "toggle", "text": "Write daily CSV",
+      "help": "Update FactionEconomies.csv in the SKSE log folder. Turning this off leaves the previous snapshot in place and the economy running.",
+      "valueOptions": { "sourceType": "GlobalValue", "sourceForm": "FactionEconomiesCoreMCM.esp|804", "defaultValue": 1 }
+    }
+  ]
+}

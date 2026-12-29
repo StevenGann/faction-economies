@@ -15,6 +15,9 @@ when deciding where to add a gameplay effect or compatibility patch.
 | [web.cpp](../cpp/web.cpp) and [engine.ts](../src/core/engine.ts) | Emscripten bindings and typed JavaScript API |
 | [CMakeLists.txt](../CMakeLists.txt) | Native and WebAssembly targets and CTest registration |
 | [plugin.cpp](../skse/plugin.cpp) and [session.cpp](../skse/session.cpp) | Faction Economies Core, including the clock, SKSE callbacks, co-save and diagnostics |
+| [core_api.hpp](../skse/core_api.hpp) | Read-only prosperity queries for other SKSE plugins |
+| [merchants/](../skse/merchants/) | Vendor discovery, patch loading, leveled stock and gold scaling |
+| [mcm/](../skse/mcm/) and [mcm.hpp](../skse/mcm.hpp) | Generate the menu ESPs and look up their per-save settings |
 | [skyrim-model.mjs](../scripts/skyrim-model.mjs) and [export-skse.mjs](../scripts/export-skse.mjs) | Shared world inputs and the model packaged with Core |
 | [skse/CMakeLists.txt](../skse/CMakeLists.txt) and [ModuleConfig.xml](../skse/fomod/ModuleConfig.xml) | Windows build, archive contents and FOMOD installation paths |
 | [skyrim.ts](../src/data/skyrim.ts) | Role IDs, starting scores, weights, narrative definitions and defaults |
@@ -159,16 +162,19 @@ tuning changes, compare exports before and after the change, review the
 balance impact and update the affected hashes using the test's reported
 actual values. Run the [native replay](skse-port.md#native-replay) too.
 
-The [Windows workflow](../.github/workflows/skse.yml) builds Faction Economies
-Core and runs the [Skyrim session tests](../tests/skyrim.cpp). It stages the
-DLL, model and installer metadata in `build/package/`. GitHub packages that
-directory as a single ZIP with `fomod/` and `Data/` at the root. See the
-[Core build guide](../skse/README.md#build) for local commands.
+The [Windows workflow](../.github/workflows/skse.yml) builds both plugins,
+runs the [Skyrim session tests](../tests/skyrim.cpp) and exercises
+[merchant matching and restocks](../tests/merchants.cpp) with simulated
+engine callbacks. The [MCM tests](../tests/mcm.cpp) cover separate light
+plugin slots, live tuning, patch precedence and fallback values. GitHub
+packages `build/package/` as a single ZIP with `fomod/`, `Data/`,
+`Merchants/` and `Menus/` at the root. See the
+[build guide](../skse/README.md#build) for local commands.
 
-The [installer check](../tests/fomod.py) currently expects just the two
-required Core files under `SKSE/Plugins/`. When adding optional plugins and
-patches, keep Core installable on its own. Extend the check to exercise the
-new selections and verify that unselected files stay out of the installation.
+The [installer check](../tests/fomod.py) verifies all four combinations of
+Merchants and menus. Extend it for new plugins and patches. Keep the required
+Core files separate from optional files so unselected features stay out of
+the installation.
 
 The [Pages workflow](../.github/workflows/deploy.yml) tests pull requests to
 `main`, pushes to `main` and manual runs. Pushes to `main` and manual runs

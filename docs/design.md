@@ -127,9 +127,11 @@ the graph also affect whether a score reaches a limit.
 
 The simulation assigns tiers before rounding for display. For example, 24.01
 is struggling even if it appears as 24.0. Core reports this classification.
-An optional gameplay plugin could use it to adjust merchant funds, while
-another could respond to the same tier in a different way. The specific
-effects are still open.
+[Faction Economies Merchants](../skse/README.md#merchant-restocks) uses
+the numeric score directly. For prosperity `p` floored at 1, generated gold
+scales by `10^((p - 50) / 49)` below 50 and `10^((p - 50) / 50)` at or
+above 50. Each half of the range spans a tenfold change. At a restock,
+24.01 gives an effective level of 24 and about 0.295× the generated gold.
 
 | Tier | Score |
 |---|---|

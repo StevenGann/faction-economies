@@ -1,6 +1,6 @@
 # Faction Economies
 
-[Try the web demo](https://stevengann.com/faction-economies/) · [Install Core](skse/README.md#try-the-plugin) · [Simulation design](docs/design.md) · [Development](docs/development.md)
+[Try the web demo](https://stevengann.com/faction-economies/) · [Install the mods](skse/README.md#try-the-plugin) · [Simulation design](docs/design.md) · [Development](docs/development.md)
 
 **Faction Economies** is a family of Skyrim mods built around a shared
 macroeconomic simulation. A silver shortage at Cidhna Mine can slow trade
@@ -12,33 +12,48 @@ changes as the simulation advances one game day at a time.
 
 Core is the minimally invasive SKSE plugin that runs the simulation in
 Skyrim. It follows the game calendar, saves the economy in the
-SKSE co-save and reports prosperity scores and tiers. The current build
-leaves merchant funds, inventories, quests and spawns unchanged.
+SKSE co-save and reports prosperity scores and tiers. Core alone leaves
+merchant funds, inventories, quests and spawns unchanged.
 
 Core targets **Steam Skyrim 1.7.104 with SKSE64 2.3.1**. It is experimental
 and awaits in-game testing. Use a separate test profile and disposable saves.
 [Find the Windows build and installation instructions](skse/README.md#try-the-plugin).
 
+## Faction Economies Merchants
+
+The first optional gameplay plugin uses prosperity as the level for a
+merchant's leveled lists when Skyrim generates stock. Generated gold scales
+exponentially from 0.1× to 10×, with normal gold at 50 prosperity. A shop
+with prosperity 75 rolls level 75 stock and gets 3,162 gold from a list
+that produced 1,000.
+Opening barter again leaves the merchant's remaining balance alone.
+
+Merchants includes 116 explicit container mappings. It also recognizes
+vendor chests added by mods and looks for a known location up the chain
+from shop to settlement to hold. [Add a JSON patch](skse/README.md#patching-merchants)
+to map a custom shop, override a match or exclude a vendor.
+
 ## Choosing compatible mods
 
-The FOMOD currently installs **Core only**. As the project grows, this
-repository will also contain optional gameplay plugins and compatibility
-patches for popular mods. One FOMOD will let you choose the parts that fit
-your load order.
+The FOMOD installs **Core** and offers **Merchants** as an opt-in feature.
+Merchants requires Address Library for SKSE Plugins. If an overhaul
+already controls merchant gold, you can disable gold scaling and keep
+prosperity-based stock, or leave Merchants unchecked. Future features and
+patches for popular mods will ship in the same installer.
 
-For example, if a merchant overhaul already controls shop funds, you could
-skip the Faction Economies plugin that changes those funds and choose a
-patch for your overhaul when available. Core and the other features you
-selected would keep working.
+Select **Mod Configuration Menus** to get a [separate SkyUI menu for each
+installed module](skse/README.md#mod-configuration-menus). Core controls
+seasonal effects, recovery, random fluctuations and CSV output. Merchants
+controls gold, stock levels, location matching and restock logging.
+The menus require SkyUI and MCM Helper. Both DLLs also work without menus.
 
 ## Explore the economy in your browser
 
 The [interactive demo](https://stevengann.com/faction-economies/) runs the
 same [C++ simulation](cpp/simulation.hpp) as Core, compiled to WebAssembly.
 Try a [silver shortage](#try-a-silver-shortage), toggle quest scenarios or
-change the seasonal settings. These controls let you experiment with inputs
-that Core does not yet collect from Skyrim. Browser runs are independent of
-your game saves.
+change the seasonal settings. Browser runs are independent of your saves.
+Player activity and quest scenarios are still exclusive to the browser.
 
 ### Try a silver shortage
 
@@ -141,6 +156,7 @@ native replay and browser tests.
 | [Simulation design](docs/design.md) | Tick order, calendar, tiers, routes, settings and narratives |
 | [Local economies](docs/local-economies.md) | UESP sources, directional rates and 365-day experiments |
 | [Faction Economies Core](skse/README.md) | Installation, diagnostics, build instructions and save data |
+| [Faction Economies Merchants](skse/README.md#patching-merchants) | Automatic vendor matching, overrides and compatibility settings |
 | [Skyrim integration](docs/skse-port.md) | Component responsibilities, compatibility patches, native replay and save design |
 | [Dependency review](docs/skyrim-dependencies.md) | Earlier research and proposals for quests, military supply and ownership |
 

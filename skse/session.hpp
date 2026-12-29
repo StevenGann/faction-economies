@@ -1,10 +1,20 @@
 #pragma once
 
 #include "simulation.hpp"
+#include "mcm.hpp"
 #include <nlohmann/json_fwd.hpp>
 #include <iosfwd>
 
 namespace skyrim {
+
+using CoreMenu = mcm::Menu<4>;
+
+struct CoreSettings {
+    double seasonScale = 1, relaxScale = 1, noiseScale = 1;
+    bool writeReport = true;
+
+    static CoreSettings fromMenu(const CoreMenu& menu);
+};
 
 struct Date {
     unsigned year, month, day;  // GameMonth is zero-based, GameDay is one-based.
@@ -18,7 +28,8 @@ public:
     void stage(const std::string& record);
     void start(bool success);
     bool active() const { return active_; }
-    bool observe(Date date);  // True when there is a new snapshot to report.
+    bool observe(Date date, const CoreSettings& settings = {});  // True when there is a new snapshot to report.
+    std::optional<double> prosperity(const std::string& role) const;
     std::optional<std::string> save() const;
     void report(std::ostream& out) const;
 

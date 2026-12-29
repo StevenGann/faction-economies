@@ -2,7 +2,7 @@
 <fomod>
   <Name>Faction Economies</Name>
   <Author>Steven Gann</Author>
-  <Version>0.1.0</Version>
-  <Description>Includes Faction Economies Core for Steam Skyrim 1.7.104 with SKSE64 2.3.1. Core simulates the economy, reports prosperity and saves its state in the SKSE co-save. This experimental build includes Core only. Use a separate test profile.</Description>
+  <Version>0.3.0</Version>
+  <Description>Faction Economies Core runs the simulation. Optional Merchants scales vendor gold and leveled stock. Enable Mod Configuration Menus for separate SkyUI controls for each installed module. Experimental build for Steam Skyrim 1.7.104 with SKSE64 2.3.1. Use a separate test profile.</Description>
   <Website>https://github.com/StevenGann/faction-economies</Website>
 </fomod>

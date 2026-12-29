@@ -1,4 +1,4 @@
-// The only translation unit coupled to the Windows / SKSE ABI.
+// Windows / SKSE boundary for Faction Economies Core.
 #if !defined(_M_X64) && !defined(__x86_64__)
 #error "The Skyrim runtime requires x86-64"
 #endif
@@ -8,9 +8,9 @@
 #include <shlobj.h>
 
 #include "session.hpp"
+#include "core_api.hpp"
 #include <nlohmann/json.hpp>
 #include <cmath>
-#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <mutex>
@@ -42,7 +42,11 @@ static_assert(sizeof(void*) == 8 && sizeof(SKSEPluginVersionData) == 848);
 std::optional<skyrim::Session> session;
 std::mutex lock;
 bool invalidRecord = false;
+skyrim::CoreMenu menu;
+bool reportEnabled = false;
 SKSETaskInterface* tasks = nullptr;
+Messaging* bus = nullptr;
+PluginHandle handle = kPluginHandle_Invalid;
 fs::path directory;
 std::ofstream logFile;
 
@@ -50,18 +54,18 @@ void log(const char* message) {
     logFile << message << std::endl;
 }
 
-// TESForm::formID/formType and TESGlobal::value in the 1.7.104 layout.
-// Keep the version gate in both plugin metadata and Load in sync with this
-// LookupFormByID relocation from SKSE 2.3.1 skse64/GameForms.cpp.
+// Steam 1.7.104 relocations from SKSE 2.3.1 GameForms.cpp and GameData.cpp.
+const skyrim::mcm::Global* lookupForm(UInt32 id) {
+    static auto lookup = reinterpret_cast<skyrim::mcm::Lookup>(
+        reinterpret_cast<std::uintptr_t>(GetModuleHandleW(nullptr)) + skyrim::mcm::lookupFormOffset);
+    return lookup(id);
+}
+
 unsigned readGlobal(UInt32 id) {
-    using LookupFormByID = const unsigned char* (*)(UInt32);
-    static auto lookup = reinterpret_cast<LookupFormByID>(
-        reinterpret_cast<std::uintptr_t>(GetModuleHandleW(nullptr)) + 0x001E5860);
-    const auto* form = lookup(id);
-    if (!form || form[0x1A] != 9 || std::memcmp(form + 0x14, &id, sizeof(id)) != 0)
+    const auto* form = lookupForm(id);
+    if (!form || form->type != 9 || form->id != id)
         throw std::runtime_error("Calendar form missing or not a global");
-    float value;
-    std::memcpy(&value, form + 0x34, sizeof(value));
+    const auto value = form->value;
     if (!std::isfinite(value) || value < 0 || value >= 10000 || value != std::floor(value))
         throw std::runtime_error("Invalid calendar global");
     return static_cast<unsigned>(value);
@@ -71,11 +75,14 @@ void observe(bool refresh = false) {
     if (!session->active()) return;
     // Skyrim.esm GameYear, GameMonth and GameDay. No assumptions about
     // elapsed real time, timescale, waits or fast travel.
-    if (session->observe({readGlobal(0x35), readGlobal(0x36), readGlobal(0x37)}) || refresh) {
+    const auto settings = skyrim::CoreSettings::fromMenu(menu);
+    const bool changed = session->observe({readGlobal(0x35), readGlobal(0x36), readGlobal(0x37)}, settings);
+    if (settings.writeReport && (changed || refresh || !reportEnabled)) {
         std::ofstream report(directory / L"FactionEconomies.csv");
         session->report(report);
         if (!report) log("Could not write the prosperity report");
     }
+    reportEnabled = settings.writeReport;
 }
 
 // SKSE callbacks must never unwind into the game.
@@ -142,9 +149,34 @@ void load(Serialization* api) {
     });
 }
 
+bool readProsperity(const char* role, double* score) noexcept try {
+    if (!role || !score) return false;
+    std::unique_lock<std::mutex> guard(lock, std::try_to_lock);
+    if (!guard || !session) return false;
+    const auto current = session->prosperity(role);
+    if (!current) return false;
+    *score = *current;
+    return true;
+} catch (...) {
+    return false;
+}
+
 void message(Messaging::Message* msg) {
+    // Dispatch outside the session lock. Consumers can query immediately.
+    if (msg->type == Messaging::kMessage_PostPostLoad) {
+        faction_economies::ApiV1 api{readProsperity};
+        bus->Dispatch(handle, faction_economies::apiMessageV1, &api, sizeof(api), nullptr);
+        return;
+    }
     guarded([&] {
         switch (msg->type) {
+        case Messaging::kMessage_DataLoaded: {
+            const auto base = reinterpret_cast<std::uintptr_t>(GetModuleHandleW(nullptr));
+            const auto* data = *reinterpret_cast<skyrim::DataHandler<>**>(base + 0x0219DED8);
+            if (data && menu.bind(data->lightFiles, "FactionEconomiesCoreMCM.esp", lookupForm))
+                log("Core MCM ready");
+            break;
+        }
         case Messaging::kMessage_PreLoadGame:
             session->revert();
             invalidRecord = false;
@@ -188,8 +220,8 @@ __declspec(dllexport) bool SKSEPlugin_Load(const SKSEInterface* skse) noexcept t
     if (!model) throw std::runtime_error("Missing FactionEconomies.json");
     session.emplace(nlohmann::json::parse(model));
 
-    const auto handle = skse->GetPluginHandle();
-    auto* bus = static_cast<Messaging*>(skse->QueryInterface(kInterface_Messaging));
+    handle = skse->GetPluginHandle();
+    bus = static_cast<Messaging*>(skse->QueryInterface(kInterface_Messaging));
     auto* records = static_cast<Serialization*>(skse->QueryInterface(kInterface_Serialization));
     tasks = static_cast<SKSETaskInterface*>(skse->QueryInterface(kInterface_Task));
     if (handle == kPluginHandle_Invalid || !bus || bus->interfaceVersion < Messaging::kInterfaceVersion ||

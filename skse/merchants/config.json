@@ -1,0 +1,30 @@
+{
+  "$schema": "https://raw.githubusercontent.com/Exit-9B/MCM-Helper/main/docs/config.schema.json",
+  "modName": "FactionEconomiesMerchantsMCM",
+  "displayName": "Faction Economies Merchants",
+  "cursorFillMode": "topToBottom",
+  "content": [
+    { "type": "header", "text": "Merchant restocks" },
+    {
+      "id": "ScaleGold", "type": "enum", "text": "Gold scaling",
+      "help": "Scale generated gold from 0.1x to 10x, with normal gold at 50 prosperity. Config uses the JSON settings and patches. Changes apply at the next restock.",
+      "valueOptions": { "sourceType": "GlobalValue", "sourceForm": "FactionEconomiesMerchantsMCM.esp|801", "defaultValue": 0, "options": ["Config", "Enabled", "Disabled"] }
+    },
+    {
+      "id": "LevelStock", "type": "enum", "text": "Stock level",
+      "help": "Use prosperity as the level for new inventory. Disable to keep the game's level rules. Config uses the JSON settings and patches.",
+      "valueOptions": { "sourceType": "GlobalValue", "sourceForm": "FactionEconomiesMerchantsMCM.esp|802", "defaultValue": 0, "options": ["Config", "Enabled", "Disabled"] }
+    },
+    {
+      "id": "AutoDetect", "type": "enum", "text": "Match by location",
+      "help": "Match vendor chests to their nearest known location. Explicit mappings and exclusions always take priority. Config uses the JSON settings and patches.",
+      "valueOptions": { "sourceType": "GlobalValue", "sourceForm": "FactionEconomiesMerchantsMCM.esp|803", "defaultValue": 0, "options": ["Config", "Enabled", "Disabled"] }
+    },
+    { "type": "header", "position": 1, "text": "Diagnostics" },
+    {
+      "id": "LogRestocks", "type": "toggle", "text": "Log restocks",
+      "help": "Log vendor IDs, matches, effective levels and generated gold to FactionEconomiesMerchants.log. Startup messages are always logged.",
+      "valueOptions": { "sourceType": "GlobalValue", "sourceForm": "FactionEconomiesMerchantsMCM.esp|804", "defaultValue": 1 }
+    }
+  ]
+}

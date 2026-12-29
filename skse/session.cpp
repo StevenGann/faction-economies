@@ -83,7 +83,12 @@ void Session::start(bool success) {
     active_ = success;
 }
 
-bool Session::observe(Date date) {
+CoreSettings CoreSettings::fromMenu(const CoreMenu& menu) {
+    const auto scale = [&](std::uint32_t id) { return menu.read(id, 200, 100) / 100.0; };
+    return {scale(0x801), scale(0x802), scale(0x803), menu.read(0x804, 1, 1) != 0};
+}
+
+bool Session::observe(Date date, const CoreSettings& settings) {
     if (!active_) return false;
     const auto today = serial(date);
     if (!simulation_) {
@@ -95,8 +100,19 @@ bool Session::observe(Date date) {
     if (today <= last) return false;
     // Bound work per game-thread observation. The next sample drains any backlog.
     const auto days = std::min(today - last, yearLength);
-    for (unsigned i = 0; i < days; ++i) simulation_->tick();
+    economies::Inputs inputs;
+    inputs.seasonScale = settings.seasonScale;
+    inputs.relaxScale = settings.relaxScale;
+    inputs.noise = settings.noiseScale * world_.noise;
+    for (unsigned i = 0; i < days; ++i) simulation_->tick(inputs);
     return true;
+}
+
+std::optional<double> Session::prosperity(const std::string& role) const {
+    if (!active_ || !simulation_) return std::nullopt;
+    if (std::none_of(world_.nodes.begin(), world_.nodes.end(),
+                     [&](const auto& node) { return node.id == role; })) return std::nullopt;
+    return simulation_->value(role);
 }
 
 std::optional<std::string> Session::save() const {

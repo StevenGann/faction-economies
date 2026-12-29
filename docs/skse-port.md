@@ -1,6 +1,6 @@
 # Faction Economies Core and Skyrim integration
 
-[**Faction Economies Core**](../skse/README.md) is the SKSE plugin. It links
+[**Faction Economies Core**](../skse/README.md) is the SKSE simulation host. It links
 the portable [C++17 simulation library](../cpp/simulation.hpp), which also
 powers the web demo. The library has no Skyrim, SKSE or browser dependencies.
 The [Skyrim session](../skse/session.cpp) handles calendar alignment and
@@ -16,13 +16,72 @@ without having to replace the simulation.
 | Component | Responsibility | Status |
 |---|---|---|
 | Faction Economies Core | Advance the economy, persist it in the SKSE co-save and report scores and tiers by role ID. | Experimental |
-| Gameplay plugins | Apply selected consequences, such as changes to merchant funds or inventory. Keep each feature independently selectable. | Planned |
+| Faction Economies Merchants | Match vendor chests to roles and use prosperity for leveled inventory and generated gold. | Experimental, opt-in |
 | Compatibility patches | Adapt a feature to another mod's records or behavior. Identify the supported mod versions and whether the patch replaces or supplements a plugin. | Planned |
 
-The current CSV is a diagnostic snapshot. A runtime interface for other
-plugins to read scores or submit activity is still a design decision. Stable
-role IDs such as `markarth` let integrations refer to the same economy even
-if a mod changes a shopkeeper or replaces a container.
+### Reading prosperity from Core
+
+An SKSE plugin can include [core_api.hpp](../skse/core_api.hpp) and register
+a listener for `FactionEconomies` during SKSE `PostLoad`. During
+`PostPostLoad`, Core sends `apiMessageV1`. Check the payload size and copy
+the `ApiV1::readProsperity` function pointer during the callback. Query it
+with a stable role ID such as `markarth` and a pointer to a double each time
+an effect needs a score. The message payload lives only during dispatch.
+
+The getter returns false for an unknown node, a busy session, or a game
+that has no active simulation. Leave the current game action unchanged on
+failure. Never cache a previous character's score. The CSV remains a
+diagnostic snapshot. This API accepts no transactions or other inputs.
+
+### Merchant integration
+
+[Merchants](../skse/merchants/) resolves plugin names and local IDs at
+`DataLoaded` and indexes the merchant container references of loaded vendor
+factions. Its [mapping file](../skse/merchants/FactionEconomiesMerchants.json)
+uses the Skyrim.esm [container](https://github.com/Mutagen-Modding/Mutagen.Bethesda.FormKeys/blob/release/Mutagen.Bethesda.FormKeys.SkyrimSE/Skyrim/Container.cs)
+and [location](https://github.com/Mutagen-Modding/Mutagen.Bethesda.FormKeys/blob/release/Mutagen.Bethesda.FormKeys.SkyrimSE/Skyrim/Location.cs)
+IDs. The [patch guide](../skse/README.md#patching-merchants) covers precedence,
+exclusions and mods with custom cells.
+
+The plugin reads the [V5 address table](https://github.com/libxse/commonlib-shared/blob/3195ce69e8724f411ddacd0e2194a61f477d2c38/src/REL/IDDB.cpp)
+and installs two MinHook detours. During
+[`InventoryChanges::InitLeveledItems`](https://github.com/libxse/commonlibsse/blob/583afe45c7f1c51a48efa0ea55cb2971deb5553f/src/RE/I/InventoryChanges.cpp),
+a thread-local scope holds one stock calculation per inventory. Nested
+inventories get separate scopes. Within a matched scope,
+[`TESLeveledList::CalculateCurrentFormList`](https://github.com/libxse/commonlibsse/blob/583afe45c7f1c51a48efa0ea55cb2971deb5553f/src/RE/T/TESLeveledList.cpp)
+receives the effective level and can adjust newly appended Gold001 results
+once at the outermost roll. Merchants owns no co-save data.
+
+The [native tests](../tests/merchants.cpp) exercise simulated record layouts,
+patches, Core state and nested callbacks. Test the actual runtime call path,
+structure offsets, inventory reset behavior and coexistence with other hooks
+on a separate Skyrim profile before release.
+
+### Adding a module's MCM
+
+Each module owns a separate SkyUI menu. [MCM Helper](https://github.com/Exit-9B/MCM-Helper/wiki/Menu-Layout)
+uses the owning plugin name to find the menu definition.
+
+1. Create a unique `config.json` alongside the module, following the
+   [Core](../skse/mcm/config.json) and [Merchants](../skse/merchants/config.json)
+   examples. Give each control a stable ID. Use
+   [GlobalValue](https://github.com/Exit-9B/MCM-Helper/wiki/Setting-Types,-Storage,-and-Persistence#global-values)
+   sources with consecutive local FormIDs from `801`. Keep IDs stable
+   across releases so older saves retain their meaning.
+2. Add the path to [the build list](../skse/mcm/CMakeLists.txt). The
+   [.NET 10 generator](../skse/mcm/BuildMenu.cs) creates one ESL-flagged ESP
+   per definition, with a start-enabled quest at `800`, a player alias,
+   a SEQ file and a float global for each setting. It binds the supplied
+   `MCM_ConfigBase` and `SKI_PlayerLoadGameAlias` scripts directly.
+   The FOMOD ships neither framework's scripts.
+3. Bind a separate [`Menu<N>`](../skse/mcm.hpp) in the DLL at
+   `DataLoaded`. Read the current values when applying effects. Handle
+   missing plugins and invalid settings with the module's usual defaults.
+   Skyrim owns these globals. Core's SKSE co-save schema stays unchanged.
+4. Add a selection flag to the gameplay option in the [FOMOD](../skse/fomod/ModuleConfig.xml).
+   Install the module's menu folder only when its flag and the MCM flag
+   are both on. Extend [the installer tests](../tests/fomod.py) and check
+   menu registration, save reloads and behavior in-game.
 
 ### Compatibility example
 
@@ -30,7 +89,7 @@ Suppose an overhaul already decides how much gold merchants carry. Core can
 still simulate Markarth, and an unrelated plugin can still use its score.
 The player would omit the standard merchant plugin. A dedicated patch could
 then translate Markarth's prosperity into an input the overhaul understands.
-Only one component should adjust the same merchant's funds for that day.
+Only one component should scale a merchant's generated gold per restock.
 
 Keep gameplay plugins and patches in this repository and package them in
 the shared FOMOD as they become available. For each new option, document
@@ -180,8 +239,8 @@ defines the messaging and serialization interfaces referenced below.
 - **Clock.** Core advances once per crossed date, including waits, sleep and
   fast travel. A first installation starts on the observed date at simulation
   day zero, preserving seasonal phase. Reference runs start with phase zero.
-- **Outputs.** Core reports each role's score and tier in
-  `FactionEconomies.csv`. The gameplay consequences below are planned.
+- **Outputs.** Core optionally reports each role's score and tier in
+  `FactionEconomies.csv` and exposes scores through the read-only API above.
 
 ### Future integrations
 
@@ -213,15 +272,15 @@ can change future random draws. Keep replay comparisons tied to a specific
 graph revision. Test two different saves in succession, a failed load, a
 save during an active narrative and a save with an unapplied transaction.
 
-### Decisions before enabling gameplay effects
+### Open integration questions
 
 - Which additional Skyrim runtimes and distribution channels should be supported?
-- Which containers, locations and quests bind to each role? How should alternate
-  shopkeepers and added merchants inherit those bindings?
+- Which custom merchant systems need integrations beyond the chest and
+  location rules? Which quests bind to each role?
 - How much activity should a transaction generate? How should repeated resale
   and inventory resets be handled?
-- Which tiers change merchant funds, inventory or spawns, and how will changes
-  coexist with other mods?
+- Which tiers should drive future features such as spawns, and how will
+  those changes coexist with other mods?
 
 The [dependency review](skyrim-dependencies.md) covers open political,
 military and quest-specific choices. Preserve the reference behavior while

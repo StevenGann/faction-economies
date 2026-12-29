@@ -5,4 +5,51 @@
   <requiredInstallFiles>
     <folder source="Data\SKSE\Plugins" destination="SKSE\Plugins" />
   </requiredInstallFiles>
+  <installSteps order="Explicit">
+    <installStep name="Gameplay and menus">
+      <optionalFileGroups order="Explicit">
+        <group name="Core is required. Choose any optional features." type="SelectAny">
+          <plugins order="Explicit">
+            <plugin name="Faction Economies Merchants">
+              <description>Use local prosperity for merchant stock levels and generated gold at restock. Includes automatic matching for vendor chests in known locations. Requires Address Library for SKSE Plugins for Steam 1.7.104. Leave unchecked to keep Core alone or to avoid conflicts with merchant overhauls.</description>
+              <files>
+                <folder source="Merchants\SKSE\Plugins" destination="SKSE\Plugins" />
+              </files>
+              <conditionFlags>
+                <flag name="Merchants">On</flag>
+              </conditionFlags>
+              <typeDescriptor>
+                <type name="Optional" />
+              </typeDescriptor>
+            </plugin>
+            <plugin name="Mod Configuration Menus">
+              <description>Requires SkyUI and MCM Helper. Adds a separate menu for Core and for each selected gameplay plugin. Enable the included ESL-flagged ESPs. Leave unchecked to play without any menu dependencies.</description>
+              <files>
+                <folder source="Menus\FactionEconomiesCoreMCM" destination="" />
+              </files>
+              <conditionFlags>
+                <flag name="MCM">On</flag>
+              </conditionFlags>
+              <typeDescriptor>
+                <type name="Optional" />
+              </typeDescriptor>
+            </plugin>
+          </plugins>
+        </group>
+      </optionalFileGroups>
+    </installStep>
+  </installSteps>
+  <conditionalFileInstalls>
+    <patterns>
+      <pattern>
+        <dependencies operator="And">
+          <flagDependency flag="MCM" value="On" />
+          <flagDependency flag="Merchants" value="On" />
+        </dependencies>
+        <files>
+          <folder source="Menus\FactionEconomiesMerchantsMCM" destination="" />
+        </files>
+      </pattern>
+    </patterns>
+  </conditionalFileInstalls>
 </config>
