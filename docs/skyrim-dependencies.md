@@ -131,6 +131,10 @@ no basis for a regular payment to either army.
 
 ## Civilian dependencies by hold
 
+The [local economy review](local-economies.md) documents the implemented industry
+and settlement links, rates and results. The table below records the earlier
+proposals, including quest branches that are still open.
+
 Prioritize routes with a named supplier, buyer or quest that can change the outcome.
 Retain thin geographic links as estimates until there's a better route. Avoid counting
 the same traffic through a direct link, a village and a caravan simultaneously.
@@ -194,8 +198,8 @@ Use **365 game days** as the current balancing horizon. Check early effects and 
 within that window, including quests completed partway through a playthrough.
 
 These paired experiments used the original 77 economies before the addition of
-[trade routes](design.md#trade-routes). To reproduce them, use `{ ...skyrim, ...mapGraph }`
-from the Skyrim adapter as the base world. Start both worlds with `createState`,
+[trade routes](design.md#trade-routes) and local industry weights. To reproduce
+them, use the Skyrim adapter at `4ef26b3` as the base world. Start both worlds with `createState`,
 give each a fresh `mulberry32` using the same seed, and call `tick` daily with
 `seasonScale: 0` and other settings at their defaults. The
 [seasonal checks](design.md#first-year-check) use the same seeds with routes

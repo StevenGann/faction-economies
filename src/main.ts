@@ -5,15 +5,14 @@ import { tick, createState, restingTarget, tierOf } from "./core/engine.ts";
 import { alchemy, calendarDate, dateLabel, general, harvest, months, nextSeason } from "./data/calendar.ts";
 import type { EventSpec, NodeSpec } from "./core/types.ts";
 import { mulberry32 } from "./core/rng.ts";
-import { skyrim as world, mapGraph, narratives } from "./data/skyrim.ts";
+import { skyrim as world, mapGraph, narratives, DEFAULT_SEED } from "./data/skyrim.ts";
 import { $, emblem, icon, neighbors, node, region, title, tone } from "./ui.ts";
 import { createMap } from "./atlas.ts";
 
-const SEED = 20261228;
 const active = new Set<string>();
 const history: Record<string, number[]> = {};
 const records: string[] = [];
-let rng = mulberry32(SEED);
+let rng = mulberry32(DEFAULT_SEED);
 let state = createState(world);
 let selected = "whiterun";
 let timer: number | undefined;
@@ -69,7 +68,7 @@ function play(run: boolean) {
 
 function reset() {
   play(false);
-  rng = mulberry32(SEED);
+  rng = mulberry32(DEFAULT_SEED);
   state = createState(world);
   active.clear();
   records.length = 0;
@@ -184,15 +183,17 @@ function refresh(focus = false) {
   $("tier").textContent = title(tierOf(v).label);
   showTarget();
   $("meter").firstElementChild!.setAttribute("style", `width:${v}%`);
-  const adjacent = neighbors(n.id).sort((a, b) => b.strength - a.strength);
+  const adjacent = neighbors(n.id).sort((a, b) => b.incoming - a.incoming);
   $("count").textContent = String(adjacent.length);
   const list = $("connections");
   if (list.dataset.id !== selected) {
     list.dataset.id = selected;
     list.innerHTML = adjacent
-      .map((e) =>
-        row(e.other, icon("right"), `${title(e.other.kind)} · ${e.sign > 0 ? "Trade" : "Predation"}`),
-      )
+      .map(({ other, sign, incoming }) => {
+        const relation = sign > 0 ? "Trade" : "Predation";
+        const rate = n.pinned ? "" : ` ${Number((incoming * 100).toFixed(2))}%/day`;
+        return row(other, icon("right"), `${title(other.kind)} · ${relation}${rate}`);
+      })
       .join("");
   } else updatePoints(list);
   if (!$("history").hidden) plot();

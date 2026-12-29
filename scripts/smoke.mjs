@@ -1,7 +1,7 @@
 import { tick, createState, tierOf, TIERS, clamp, restingTarget } from "../src/core/engine.ts";
 import { calendarDate, dateLabel, nextSeason, yearLength, harvest, alchemy, general } from "../src/data/calendar.ts";
 import { mulberry32 } from "../src/core/rng.ts";
-import { skyrim, mapGraph, narratives } from "../src/data/skyrim.ts";
+import { DEFAULT_SEED, skyrim, mapGraph, narratives } from "../src/data/skyrim.ts";
 import { corridors, stations, stationAssignments } from "../src/data/corridors.ts";
 import { wide, narrow } from "../src/data/metro-layout.ts";
 
@@ -68,8 +68,11 @@ check(
 );
 check(
   "strengths are positive fractions",
-  skyrim.edges.every((e) => e.strength > 0 && e.strength <= 1),
+  skyrim.edges.every((e) => e.strength > 0 && e.strength <= 1 &&
+    (e.reverseStrength === undefined || (e.reverseStrength > 0 && e.reverseStrength <= 1))),
 );
+check("no relationship is counted twice",
+  new Set(skyrim.edges.map((e) => [e.a, e.b].sort().join("/"))).size === skyrim.edges.length);
 check(
   "signs are +1 or -1",
   skyrim.edges.every((e) => e.sign === 1 || e.sign === -1),
@@ -105,14 +108,17 @@ const b = run(skyrim, 120, 7);
 check("same seed, same state", JSON.stringify(a.values) === JSON.stringify(b.values));
 const c = run(skyrim, 120, 8);
 check("different seed, different state", JSON.stringify(a.values) !== JSON.stringify(c.values));
-const split = (() => {
-  const rng = mulberry32(7);
-  let state = createState(skyrim);
-  for (let i = 0; i < 60; i += 1) state = tick(skyrim, state, { rng });
-  for (let i = 0; i < 60; i += 1) state = tick(skyrim, state, { rng });
-  return state;
-})();
-check("60 + 60 ticks equals 120", JSON.stringify(split.values) === JSON.stringify(a.values));
+const stream = mulberry32(DEFAULT_SEED);
+check("Mulberry32 produces the reference 32-bit sequence",
+  [2689133266, 1737380206, 631434864, 1699680184, 1949613911].every((word) => stream() * 2 ** 32 === word));
+const firstHalf = mulberry32(7);
+let split = createState(skyrim);
+for (let i = 0; i < 60; i++) split = tick(skyrim, split, { rng: firstHalf });
+const saved = JSON.parse(JSON.stringify({ state: split, rngState: firstHalf.getState() }));
+const resumed = mulberry32(saved.rngState);
+split = saved.state;
+for (let i = 0; i < 60; i++) split = tick(skyrim, split, { rng: resumed });
+check("restoring state and RNG at day 60 reproduces day 120", JSON.stringify(split) === JSON.stringify(a));
 
 // --- the edge pass -----------------------------------------------------------
 const rng0 = () => 0.5;
@@ -146,6 +152,11 @@ let s1 = createState(p1);
 s1 = tick(p1, s1, { rng: rng0 });
 check("positive edge closes the gap", s1.values.hi < 80 && s1.values.lo > 30,
   JSON.stringify(s1.values));
+const asymmetric = pair(1, 0.2);
+asymmetric.edges[0].reverseStrength = 0.05;
+const weighted = tick(asymmetric, createState(asymmetric), { rng: rng0 });
+check("each direction uses its own rate on the same initial gap",
+  weighted.values.hi === 77.5 && weighted.values.lo === 40);
 const p2 = pair(-1, 0.2);
 let s2 = createState(p2);
 for (let i = 0; i < 20; i += 1) s2 = tick(p2, s2, { rng: rng0 });
@@ -193,10 +204,12 @@ check("365 days advance the year and weekday", yearLength === 365 &&
 check("winter spans New Year and season jumps always advance",
   nextSeason(0) === 76 && nextSeason(76) === 168 && nextSeason(137) === 168 &&
   nextSeason(168) === 257 && nextSeason(257) === 349);
-check("all ten farms and the alchemist have specialist profiles",
-  skyrim.nodes.filter(n => n.seasonality === harvest).length === 10 &&
+const alchemists = ["angelines", "thaumaturgists_hut"];
+check("eleven farms including Goldenglow and both alchemists have specialist profiles",
+  skyrim.nodes.filter(n => n.seasonality === harvest).length === 11 &&
+  skyrim.nodes.filter(n => n.seasonality === alchemy).length === alchemists.length &&
   skyrim.nodes.every(n => n.seasonality ===
-    (n.id.endsWith("_farm") ? harvest : n.id === "angelines" ? alchemy : general)));
+    (n.id.endsWith("_farm") ? harvest : alchemists.includes(n.id) ? alchemy : general)));
 const farm = skyrim.nodes.find(n => n.id === "pelagia_farm");
 const solo = { ...one, nodes: [farm], relax: 0.1 };
 const beforeWinter = { ...createState(solo), day: 75 };
@@ -214,8 +227,10 @@ check("seasonal targets stay bounded and pinned economies stay fixed",
 // Check actual outcomes over one playthrough with trade on and noise off.
 const seasonal = { Spring: [], Summer: [], Autumn: [], Winter: [] };
 let year = createState(skyrim);
+const undisturbed = [year.values];
 for (let day = 1; day <= yearLength; day++) {
   year = tick(skyrim, year, { rng: rng0, noise: 0 });
+  undisturbed.push(year.values);
   seasonal[calendarDate(day).season].push(year.values);
 }
 function means(profile) {
@@ -232,9 +247,54 @@ check("alchemy peaks in winter", shops.Winter > Math.max(shops.Spring, shops.Sum
 check("other economies do better in the warm months",
   Math.min(others.Spring, others.Summer) > Math.max(others.Autumn, others.Winter));
 
+// --- compare an identical one-time shock against the undisturbed year ---------
+function impact(node, delta, day) {
+  let state = tick(skyrim, initial, { rng: rng0, events: [{ node, delta }] });
+  while (state.day < day) state = tick(skyrim, state, { rng: rng0 });
+  return (id) => state.values[id] - undisturbed[day][id];
+}
+for (const [town, hold, primary, secondary] of [
+  ["solitude", "hold_haafingar", "solitude_docks", "angelines"],
+  ["morthal", "hold_hjaalmarch", "morthal_mill", "thaumaturgists_hut"],
+  ["windhelm", "hold_eastmarch", "windhelm_docks", "hlaalu_farm"],
+  ["whiterun", "hold_whiterun", "belethors", "warmaidens"],
+  ["falkreath", "hold_falkreath", "falkreath_lumber_mill", "corpselight_farm"],
+  ["markarth", "hold_reach", "cidhna_mine", "arnleif_and_sons"],
+  ["riften", "hold_rift", "riften_fishery", "snow_shod_farm"],
+  ["riften", "hold_rift", "blackbriar_meadery", "snow_shod_farm"],
+]) {
+  const major = impact(primary, -20, 30);
+  const minor = impact(secondary, -20, 30);
+  check(`${primary} matters more to ${town} and ${hold} than ${secondary}`,
+    [town, hold].every((id) => major(id) < minor(id) && minor(id) < 0));
+}
+for (const [source, first, second] of [
+  ["east_empire_warehouse", "solitude_docks", "solitude"],
+  ["college", "frozen_hearth", "winterhold"],
+  ["goldenglow_farm", "blackbriar_meadery", "riften"],
+  ["pelagia_farm", "whiterun_market", "whiterun"],
+  ["rockwallow_mine", "stonehills", "hold_hjaalmarch"],
+  ["sanuarach_mine", "karthwasten", "hold_reach"],
+]) {
+  const firstDay = impact(source, 20, 1);
+  check(`${source} helps ${first} before ${second}`,
+    firstDay(first) > 0 && firstDay(second) === 0 && impact(source, 20, 2)(second) > 0);
+}
+const company = impact("east_empire", -20, 1);
+check("Company losses hit its warehouse without bypassing the docks",
+  company("east_empire_warehouse") < 0 && company("solitude") === 0 && company("windhelm") === 0);
+check("Dawnstar benefits from both mines and fishing",
+  ["iron_breaker_mine", "quicksilver_mine", "dawnstar_fishing"].every((id) => {
+    const gain = impact(id, 20, 30);
+    return gain("dawnstar") > 0 && gain("hold_pale") > 0;
+  }));
+const recovered = impact("cidhna_mine", -20, yearLength);
+check("the Reach recovers from a single mining loss within a year",
+  Math.abs(recovered("markarth")) < 0.1 && Math.abs(recovered("hold_reach")) < 0.1);
+
 // --- the world at rest -------------------------------------------------------
 const horizon = 365;
-const baseline = run(skyrim, horizon, 20261228);
+const baseline = run(skyrim, horizon, DEFAULT_SEED);
 const vals = Object.values(baseline.values);
 check(`day ${horizon} values in range`, vals.every((v) => v >= 0 && v <= 100));
 const mean = vals.reduce((x, y) => x + y, 0) / vals.length;
@@ -247,6 +307,8 @@ check("tier lookup covers 0..100",
   tierOf(0).key === "destitute" && tierOf(100).key === "thriving" &&
   tierOf(30).key === "struggling" && tierOf(45).key === "steady" &&
   tierOf(55).key === "prospering");
+check("tiers use exact scores and inclusive upper bounds", TIERS.slice(0, -1).every((t, i) =>
+  tierOf(t.max) === t && tierOf(t.max + 0.01) === TIERS[i + 1]));
 check("clamp", clamp(-5) === 0 && clamp(150) === 100 && clamp(42) === 42);
 
 // --- an event leaves a mark ---------------------------------------------------

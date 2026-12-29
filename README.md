@@ -1,28 +1,48 @@
 # Faction Economies
 
-A prosperity model for Skyrim's economic actors, and a web prototype that runs it.
+[Open the web prototype](https://stevengann.com/faction-economies/) · [Model](docs/design.md) · [Local economies](docs/local-economies.md) · [Development](docs/development.md) · [SKSE port](docs/skse-port.md)
 
-**Live:** https://stevengann.com/faction-economies/
+Faction Economies simulates how changes in one Skyrim business spread to its
+settlement, hold and trading partners. Each economy has a **prosperity score
+from 0 to 100**. A day of player activity, quest effects, seasonal
+demand and random variation changes those scores. Trade spreads the effect
+through the network.
 
-This is the **prototype** for a Skyrim mod idea: every hold, capital, village, farm, mine, shop,
-guild, bandit band, army and trade route gets one **prosperity scalar** (0–100). Signed **edges** link them.
-Player trading, story choices, seasonal demand and daily variation move the numbers.
-Once per day every node is updated by its relative difference with each neighbour.
-The same scalar then drives everything the game shows: outfits, merchant stock and gold, prices,
-and how many people (or bandits, or soldiers) live in a place.
+This repository contains the **TypeScript reference simulation and browser
+prototype**. It runs independently of Skyrim. The planned SKSE plugin would
+connect the model to game time, quests, merchants and saves. There is no
+installable plugin or in-game effect yet.
 
-It is deliberately engine-agnostic. Nothing in `src/core/` mentions Skyrim; `src/data/skyrim.ts`
-is the adapter that supplies one world. The same engine is meant to be pointed at Fallout,
-Minecraft or Mount & Blade.
+## Run locally
 
-## Running it
+Use Node.js 22.18 or later on the 22.x line, or Node.js 24 or newer, with npm.
+The headless tools import TypeScript files directly. Run these commands from the
+repository root.
 
+```sh
+npm ci
+npm run smoke
+npm run dev
 ```
-npm install
-npm run dev        # local dev server
-npm run build      # type-check + build to dist/
-npm run smoke      # headless model checks, no browser needed
-```
+
+Open the local address Vite prints, including `/faction-economies/`.
+`npm run build` type-checks the code and builds the site in `dist/`.
+`npm run preview` serves that build locally.
+
+## Try a silver shortage
+
+1. Start a fresh run. Search for **Cidhna Mine**, open **Player activity** and
+   enter `-20`. Applying the change advances one day.
+2. Follow **Markarth** in Connections. Its incoming rate from the mine is 4.5%
+   of their prosperity gap per day. The mine responds to Markarth at 0.9%.
+3. Advance another 29 days using four seven-day steps and one single day.
+   Read Markarth and the Reach in the ledger.
+4. Reset, advance 30 days in one step and compare. With the default seed,
+   Markarth is about **4.66 points lower** in the mining run and the Reach is
+   **1.38 points lower**. Reset restores the same random sequence.
+
+See [first-year experiments](docs/local-economies.md#first-year-experiments)
+for comparisons across all nine holds.
 
 ## What you can do on the page
 
@@ -31,7 +51,7 @@ npm run smoke      # headless model checks, no browser needed
   Drag to pan, pinch or scroll to zoom, and toggle **Prosperity** to see live scores.
 - **Layers** controls place names, travel lines and economic connections independently.
   At province scale, capitals represent their holds' trade links. Zoom in or enable
-  **Local detail** to see the 77 mapped economies and their 117 direct links. Dashed lines show
+  **Local detail** to see the 90 mapped economies and their 128 direct links. Dashed lines show
   trade and red dashes show predation.
 - **Routes** lists the travel lines serving the selected economy. Select one of the
   seven numbered lines to see its stops in order and their mean prosperity.
@@ -39,6 +59,9 @@ npm run smoke      # headless model checks, no browser needed
 - **Search** with `/` or select a marker to see prosperity, follow connections and
   chart up to a year of history. The **Ledger** filters by kind and sorts by name,
   prosperity or change over the last seven days.
+- **Connections** ranks each neighbor by its daily influence on the selected economy.
+  Compare Cidhna Mine and Arnleif and Sons in Markarth, or follow the supply chain
+  from Goldenglow Estate through Black-Briar Meadery to Riften.
 - **Advance time** in steps of 1, 7, 30 or 365 days, or play one day per second.
   Opening a dialog pauses playback. Balance is evaluated over the first in-game year.
 - **Calendar** starts on [Sundas, 17 Last Seed, 4E 201](https://en.uesp.net/wiki/Skyrim:Calendar).
@@ -66,19 +89,28 @@ Labyrinthian is a landmark only.
 Businesses and factions without a stop use a nearby station for route information.
 They have their own selectable markers and scores in both styles.
 
-## First-pass caveats
+## Develop and port the model
 
-- The Skyrim node graph (holds, capitals, villages, businesses, guilds, factions, bandits, Forsworn)
-  is a **hand-authored first pass**: the names are real places, the links and numbers are a sketch,
-  not a survey of the game. Treat `src/data/skyrim.ts` as data to correct.
-- There is no persistence — refresh resets the run. The seed is fixed (`20261228`) so the same
-  inputs give the same numbers.
-- Spread, node counts and thresholds are tuned for the prototype, not balanced for play.
+| Guide | What it covers |
+|---|---|
+| [Development](docs/development.md) | Code layout, headless use, changing nodes and tests |
+| [Simulation design](docs/design.md) | Tick order, calendar, tiers, routes, settings and narratives |
+| [Local economies](docs/local-economies.md) | UESP sources, directional rates and 365-day experiments |
+| [SKSE port](docs/skse-port.md) | Reference JSON, replay checks, game bindings and save design |
+| [Dependency review](docs/skyrim-dependencies.md) | Earlier research and proposals for quests, military supply and ownership |
 
-## Design
+Run `npm run export:model` to generate [the reference bundle](docs/skse-port.md#reference-bundle)
+in `artifacts/skyrim-reference.json`. This command checks that restoring the exported
+state and random generator reproduces all three one-year scenarios.
 
-See [docs/design.md](docs/design.md) for the model, the drivers, and the decisions taken while
-building the first cut.
+## Current limits
+
+- Browser runs live in memory. Refresh starts over. The default seed is `20261228`.
+- The graph has 97 simulated economies and 162 relationships. The seven route
+  scores run behind the map. The world average uses the 90 mapped economies.
+- The model tracks activity. It has no inventory ledger, transaction prices,
+  automatic quest detection or changes to ownership. Weights and tier thresholds
+  are provisional. Balance checks cover the first 365 game days.
 
 ## Licence
 

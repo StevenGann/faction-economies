@@ -35,8 +35,10 @@ export interface EdgeSpec {
   b: string;
   /** +1 for trade (the gap closes), -1 for predation (the gap widens). */
   sign: 1 | -1;
-  /** Fraction of the gap moved per day. */
+  /** Fraction of the gap that a transmits to b each day. */
   strength: number;
+  /** Influence of b on a, defaulting to the same rate in both directions. */
+  reverseStrength?: number;
 }
 
 export interface WorldSpec {

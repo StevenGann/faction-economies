@@ -3,13 +3,14 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "A prosperity model for Skyrim's economic actors: scalar nodes, signed edges, three drivers, one day per tick.",
+  "description": "A daily prosperity simulation and interactive map of Skyrim's economies.",
   "license": "MIT",
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "smoke": "node scripts/smoke.mjs"
+    "smoke": "node scripts/smoke.mjs",
+    "export:model": "node scripts/export-model.mjs"
   },
   "devDependencies": {
     "typescript": "^7.1.2",

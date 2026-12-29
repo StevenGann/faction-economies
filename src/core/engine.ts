@@ -148,9 +148,9 @@ export function tick(world: WorldSpec, state: SimState, opts: TickOptions): SimS
   const delta: Record<string, number> = {};
   for (const n of world.nodes) delta[n.id] = 0;
   for (const e of world.edges) {
-    const flow = e.sign * e.strength * (s[e.a] - s[e.b]);
-    if (!pinned.has(e.a)) delta[e.a] -= flow;
-    if (!pinned.has(e.b)) delta[e.b] += flow;
+    const gap = e.sign * (s[e.a] - s[e.b]);
+    if (!pinned.has(e.a)) delta[e.a] -= (e.reverseStrength ?? e.strength) * gap;
+    if (!pinned.has(e.b)) delta[e.b] += e.strength * gap;
   }
   for (const n of world.nodes) if (!pinned.has(n.id)) s[n.id] += delta[n.id];
 

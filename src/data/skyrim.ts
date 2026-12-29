@@ -2,6 +2,8 @@
 import { alchemy, general, harvest } from "./calendar.ts";
 import { corridors } from "./corridors.ts";
 
+export const DEFAULT_SEED = 20261228;
+
 const n = (
   id: string,
   name: string,
@@ -14,7 +16,7 @@ const n = (
 ): NodeSpec => ({ id, name, kind, x, y, prosperity, resting, seasonality });
 
 /**
- * Authored weights are relative: 0.1 is a strong link, 0.03 a thin one. COUPLING
+ * Authored weights are relative: 0.3 is a major industry, 0.03 a thin link. COUPLING
  * turns a weight into the fraction of the gap moved per day, so a node with half
  * a dozen links still moves at a pace the eye can follow.
  */
@@ -26,6 +28,16 @@ const e = (a: string, b: string, sign: 1 | -1, weight: number): EdgeSpec => ({
   sign,
   strength: weight * COUPLING,
 });
+
+// The parent's dependence on this child varies by local industry. Demand
+// flowing back to the child keeps its own rate. See docs/local-economies.md.
+const local = (child: string, parent: string, weight: number, demand = 0.06): EdgeSpec => ({
+  ...e(child, parent, 1, weight),
+  reverseStrength: demand * COUPLING,
+});
+
+const capital = (city: string, hold: string, weight: number) => local(city, hold, weight, 0.1);
+const village = (town: string, hold: string, weight: number) => local(town, hold, weight, 0.08);
 
 /**
  * Nodes are roles, not people: a shop survives its keeper. Coordinates are
@@ -69,6 +81,7 @@ const nodes: NodeSpec[] = [
 
   // businesses — Whiterun and its villages
   n("belethors", "Belethor's General Goods", "business", 0.505, 0.545, 48),
+  n("whiterun_market", "Plains District Market", "business", 0.5, 0.55, 58),
   n("warmaidens", "Warmaiden's", "business", 0.493, 0.556, 55),
   n("honningbrew", "Honningbrew Meadery", "business", 0.55, 0.49, 52),
   n("battleborn_farm", "Battle-Born Farm", "business", 0.46, 0.59, 48, harvest),
@@ -84,25 +97,37 @@ const nodes: NodeSpec[] = [
   n("solitude_sawmill", "Solitude Sawmill", "business", 0.245, 0.19, 50),
   n("katlas_farm", "Katla's Farm", "business", 0.238, 0.205, 46, harvest),
   n("east_empire_warehouse", "East Empire Company Warehouse", "business", 0.21, 0.19, 62),
+  n("solitude_docks", "Solitude Docks", "business", 0.225, 0.2, 64),
+  n("dragon_bridge_mill", "Dragon Bridge Lumber Camp", "business", 0.265, 0.245, 42),
 
   // Hjaalmarch, the Pale, Winterhold
+  n("morthal_mill", "Morthal Lumber Mill", "business", 0.335, 0.345, 34),
+  n("thaumaturgists_hut", "Thaumaturgist's Hut", "business", 0.345, 0.355, 32, alchemy),
   n("rockwallow_mine", "Rockwallow Mine", "business", 0.365, 0.265, 42),
+  n("dawnstar_fishing", "Dawnstar Fishing", "business", 0.5, 0.165, 42),
   n("iron_breaker_mine", "Iron-Breaker Mine", "business", 0.495, 0.155, 42),
   n("quicksilver_mine", "Quicksilver Mine", "business", 0.515, 0.165, 44),
   n("frozen_hearth", "The Frozen Hearth", "business", 0.705, 0.18, 30),
+  n("birnas", "Birna's Oddments", "business", 0.695, 0.175, 22),
 
   // Eastmarch
   n("brandy_mug_farm", "Brandy-Mug Farm", "business", 0.86, 0.35, 42, harvest),
   n("hlaalu_farm", "Hlaalu Farm", "business", 0.875, 0.37, 46, harvest),
   n("hollyfrost_farm", "Hollyfrost Farm", "business", 0.845, 0.33, 42, harvest),
   n("windhelm_docks", "Windhelm Docks", "business", 0.87, 0.395, 56),
+  n("steamscorch_mine", "Steamscorch Mine", "business", 0.805, 0.455, 42),
+  n("goldenrock_mine", "Goldenrock Mine", "business", 0.705, 0.465, 32),
 
   // Falkreath, the Reach, the Rift
   n("falkreath_lumber_mill", "Falkreath Lumber Mill", "business", 0.455, 0.795, 36),
   n("corpselight_farm", "Corpselight Farm", "business", 0.425, 0.785, 34, harvest),
   n("cidhna_mine", "Cidhna Mine", "business", 0.1, 0.655, 34),
+  n("arnleif_and_sons", "Arnleif and Sons Trading Company", "business", 0.12, 0.635, 38),
   n("sanuarach_mine", "Sanuarach Mine", "business", 0.15, 0.545, 34),
   n("blackbriar_meadery", "Black-Briar Meadery", "business", 0.785, 0.685, 62),
+  n("goldenglow_farm", "Goldenglow Estate", "business", 0.74, 0.69, 48, harvest),
+  n("riften_fishery", "Riften Fishery", "business", 0.755, 0.69, 52),
+  n("ivarstead_mill", "Ivarstead Sawmill", "business", 0.655, 0.605, 38),
   n("snow_shod_farm", "Snow-Shod Farm", "business", 0.8, 0.735, 42, harvest),
   n("redbelly_mine", "Redbelly Mine", "business", 0.855, 0.605, 40),
 
@@ -133,9 +158,8 @@ const nodes: NodeSpec[] = [
 ];
 
 /**
- * The Empire and the Dominion pay for their Legion and their justiciars out of
- * treasuries in Skyrim's not: their nodes are sources, held at a constant
- * value, and the money reaches Skyrim as edges into the holds.
+ * The Empire and the Dominion fund the Legion and the Thalmor from outside
+ * Skyrim. Their local links influence recipients while the sources stay fixed.
  */
 for (const id of ["imperial_legion", "thalmor"]) {
   const node = nodes.find((x) => x.id === id);
@@ -143,29 +167,29 @@ for (const id of ["imperial_legion", "thalmor"]) {
 }
 
 const edges: EdgeSpec[] = [
-  // capital <-> hold
-  e("solitude", "hold_haafingar", 1, 0.1),
-  e("morthal", "hold_hjaalmarch", 1, 0.1),
-  e("dawnstar", "hold_pale", 1, 0.1),
-  e("winterhold", "hold_winterhold", 1, 0.1),
-  e("windhelm", "hold_eastmarch", 1, 0.1),
-  e("whiterun", "hold_whiterun", 1, 0.1),
-  e("markarth", "hold_reach", 1, 0.1),
-  e("falkreath", "hold_falkreath", 1, 0.1),
-  e("riften", "hold_rift", 1, 0.1),
+  // Capital and village influence on their home hold. The Reach has several
+  // mining centers. Stonehills supplies a large part of small Hjaalmarch.
+  capital("solitude", "hold_haafingar", 0.34),
+  capital("morthal", "hold_hjaalmarch", 0.18),
+  capital("dawnstar", "hold_pale", 0.30),
+  capital("winterhold", "hold_winterhold", 0.20),
+  capital("windhelm", "hold_eastmarch", 0.32),
+  capital("whiterun", "hold_whiterun", 0.26),
+  capital("markarth", "hold_reach", 0.26),
+  capital("falkreath", "hold_falkreath", 0.30),
+  capital("riften", "hold_rift", 0.30),
 
-  // village <-> hold
-  e("dragon_bridge", "hold_haafingar", 1, 0.08),
-  e("stonehills", "hold_hjaalmarch", 1, 0.08),
-  e("kynesgrove", "hold_eastmarch", 1, 0.08),
-  e("darkwater_crossing", "hold_eastmarch", 1, 0.08),
-  e("riverwood", "hold_whiterun", 1, 0.08),
-  e("rorikstead", "hold_whiterun", 1, 0.08),
-  e("helgen", "hold_falkreath", 1, 0.08),
-  e("karthwasten", "hold_reach", 1, 0.08),
-  e("soljunds_sinkhole", "hold_reach", 1, 0.08),
-  e("ivarstead", "hold_rift", 1, 0.08),
-  e("shors_stone", "hold_rift", 1, 0.08),
+  village("dragon_bridge", "hold_haafingar", 0.08),
+  village("stonehills", "hold_hjaalmarch", 0.16),
+  village("kynesgrove", "hold_eastmarch", 0.07),
+  village("darkwater_crossing", "hold_eastmarch", 0.06),
+  village("riverwood", "hold_whiterun", 0.09),
+  village("rorikstead", "hold_whiterun", 0.12),
+  village("helgen", "hold_falkreath", 0.02),
+  village("karthwasten", "hold_reach", 0.16),
+  village("soljunds_sinkhole", "hold_reach", 0.06),
+  village("ivarstead", "hold_rift", 0.06),
+  village("shors_stone", "hold_rift", 0.06),
 
   // boundary villages — a second, thinner link to the neighbouring hold
   e("riverwood", "hold_falkreath", 1, 0.03),
@@ -173,7 +197,7 @@ const edges: EdgeSpec[] = [
   e("shors_stone", "hold_eastmarch", 1, 0.03),
   e("dragon_bridge", "hold_hjaalmarch", 1, 0.03),
   e("stonehills", "hold_pale", 1, 0.03),
-  e("helgen", "hold_rift", 1, 0.03),
+  e("helgen", "hold_rift", 1, 0.01),
   e("karthwasten", "hold_haafingar", 1, 0.03),
 
   // hold <-> hold trade
@@ -191,45 +215,65 @@ const edges: EdgeSpec[] = [
   e("hold_whiterun", "hold_rift", 1, 0.03),
   e("hold_falkreath", "hold_rift", 1, 0.03),
 
-  // businesses <-> settlement
-  e("belethors", "whiterun", 1, 0.06),
-  e("warmaidens", "whiterun", 1, 0.06),
-  e("honningbrew", "whiterun", 1, 0.06),
-  e("battleborn_farm", "whiterun", 1, 0.06),
-  e("pelagia_farm", "whiterun", 1, 0.06),
-  e("chillfurrow_farm", "whiterun", 1, 0.06),
-  e("riverwood_trader", "riverwood", 1, 0.06),
-  e("riverwood_mill", "riverwood", 1, 0.06),
-  e("cowflop_farm", "rorikstead", 1, 0.06),
-  e("angelines", "solitude", 1, 0.06),
-  e("bits_and_pieces", "solitude", 1, 0.06),
-  e("solitude_sawmill", "solitude", 1, 0.06),
-  e("katlas_farm", "solitude", 1, 0.06),
-  e("east_empire_warehouse", "solitude", 1, 0.06),
-  e("rockwallow_mine", "stonehills", 1, 0.06),
-  e("iron_breaker_mine", "dawnstar", 1, 0.06),
-  e("quicksilver_mine", "dawnstar", 1, 0.06),
-  e("frozen_hearth", "winterhold", 1, 0.06),
-  e("brandy_mug_farm", "windhelm", 1, 0.06),
-  e("hlaalu_farm", "windhelm", 1, 0.06),
-  e("hollyfrost_farm", "windhelm", 1, 0.06),
-  e("windhelm_docks", "windhelm", 1, 0.06),
-  e("falkreath_lumber_mill", "falkreath", 1, 0.06),
-  e("corpselight_farm", "falkreath", 1, 0.06),
-  e("cidhna_mine", "markarth", 1, 0.06),
-  e("sanuarach_mine", "karthwasten", 1, 0.06),
-  e("blackbriar_meadery", "riften", 1, 0.06),
-  e("snow_shod_farm", "riften", 1, 0.06),
-  e("redbelly_mine", "shors_stone", 1, 0.06),
+  // Whiterun trades through general merchants and the market stalls.
+  // Pelagia's produce reaches the city through the market.
+  local("belethors", "whiterun", 0.22),
+  local("whiterun_market", "whiterun", 0.14),
+  local("pelagia_farm", "whiterun_market", 0.10),
+  local("warmaidens", "whiterun", 0.06),
+  local("honningbrew", "whiterun", 0.04),
+  local("battleborn_farm", "whiterun", 0.04),
+  local("chillfurrow_farm", "whiterun", 0.04),
+  local("riverwood_trader", "riverwood", 0.10),
+  local("riverwood_mill", "riverwood", 0.20),
+  local("cowflop_farm", "rorikstead", 0.22),
+
+  // Company cargo passes through the warehouse and the port once.
+  local("east_empire", "east_empire_warehouse", 0.16, 0.10),
+  local("east_empire_warehouse", "solitude_docks", 0.18),
+  local("solitude_docks", "solitude", 0.30),
+  local("angelines", "solitude", 0.04),
+  local("bits_and_pieces", "solitude", 0.04),
+  local("solitude_sawmill", "solitude", 0.04),
+  local("katlas_farm", "solitude", 0.03),
+  local("dragon_bridge_mill", "dragon_bridge", 0.20),
+
+  // Northern towns. College visitors provide much of the inn's business.
+  local("morthal_mill", "morthal", 0.20),
+  local("thaumaturgists_hut", "morthal", 0.06),
+  local("rockwallow_mine", "stonehills", 0.26),
+  local("iron_breaker_mine", "dawnstar", 0.13),
+  local("quicksilver_mine", "dawnstar", 0.13),
+  local("dawnstar_fishing", "dawnstar", 0.12),
+  local("college", "frozen_hearth", 0.16, 0.02),
+  local("frozen_hearth", "winterhold", 0.14),
+  local("birnas", "winterhold", 0.08),
+
+  // Shatter-Shield shipping continues while the Company's branch is blocked.
+  local("windhelm_docks", "windhelm", 0.30),
+  local("brandy_mug_farm", "windhelm", 0.04),
+  local("hlaalu_farm", "windhelm", 0.04),
+  local("hollyfrost_farm", "windhelm", 0.04),
+  local("steamscorch_mine", "kynesgrove", 0.24),
+  local("goldenrock_mine", "darkwater_crossing", 0.24),
+
+  // Falkreath lumber, Reach silver, and the Rift's fisheries and mead.
+  local("falkreath_lumber_mill", "falkreath", 0.28),
+  local("corpselight_farm", "falkreath", 0.05),
+  local("cidhna_mine", "markarth", 0.30),
+  local("arnleif_and_sons", "markarth", 0.05),
+  local("sanuarach_mine", "karthwasten", 0.26),
+  local("goldenglow_farm", "blackbriar_meadery", 0.16),
+  local("blackbriar_meadery", "riften", 0.18),
+  local("riften_fishery", "riften", 0.18),
+  local("snow_shod_farm", "riften", 0.04),
+  local("ivarstead_mill", "ivarstead", 0.16),
+  local("redbelly_mine", "shors_stone", 0.24),
 
   // guilds and factions
   e("companions", "whiterun", 1, 0.1),
-  e("college", "winterhold", 1, 0.1),
   e("thieves_guild", "riften", 1, 0.1),
   e("dark_brotherhood", "hold_falkreath", 1, 0.05),
-  e("east_empire", "solitude", 1, 0.12),
-  e("east_empire", "east_empire_warehouse", 1, 0.1),
-  e("east_empire", "windhelm", 1, 0.05),
   // caravans touch the holds whose roads they work
   e("khajiit_caravans", "hold_whiterun", 1, 0.03),
   e("khajiit_caravans", "hold_rift", 1, 0.03),
@@ -237,7 +281,6 @@ const edges: EdgeSpec[] = [
   e("khajiit_caravans", "hold_reach", 1, 0.03),
   e("khajiit_caravans", "hold_eastmarch", 1, 0.03),
   // Stormcloaks are funded from within Skyrim: Windhelm and the hold they stand in.
-  // The Legion and the Thalmor are funded from outside, so they carry no edges.
   e("stormcloaks", "hold_eastmarch", 1, 0.15),
   e("stormcloaks", "windhelm", 1, 0.08),
   e("stormcloaks", "hold_whiterun", 1, 0.04),

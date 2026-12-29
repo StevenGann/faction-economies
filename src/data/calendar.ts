@@ -2,7 +2,7 @@
 // the Tamrielic calendar, where Last Seed is the first month of autumn.
 // https://en.uesp.net/wiki/Skyrim:Calendar
 // https://en.uesp.net/wiki/Lore:Calendar
-const weekdays = ["Sundas", "Morndas", "Tirdas", "Middas", "Turdas", "Fredas", "Loredas"];
+export const weekdays = ["Sundas", "Morndas", "Tirdas", "Middas", "Turdas", "Fredas", "Loredas"];
 export const months = [
   { name: "Morning Star", days: 31, season: "Winter" },
   { name: "Sun's Dawn", days: 28, season: "Spring" },

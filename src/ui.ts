@@ -36,12 +36,16 @@
   Swords,
   Trees,
   Beer,
+  Fish,
+  Anchor,
+  FlaskConical,
   Skull,
   Landmark,
   LockKeyhole,
   Tent,
   Route,
 } from "lucide";
+import { alchemy } from "./data/calendar.ts";
 import { mapGraph } from "./data/skyrim.ts";
 import { tierOf } from "./core/engine.ts";
 import type { NodeSpec } from "./core/types.ts";
@@ -95,20 +99,29 @@ const icons = {
   swords: Swords,
   mill: Trees,
   mead: Beer,
+  fish: Fish,
+  docks: Anchor,
+  alchemy: FlaskConical,
 };
 
 export function icon(name: keyof typeof icons) {
   return createElement(icons[name], { "aria-hidden": "true", "stroke-width": 1.7 }).outerHTML;
 }
 export function emblem(n: NodeSpec) {
-  const type = (["farm", "mine", "warehouse", "mill", "mead"] as const).find((k) => n.id.includes(k));
+  if (n.seasonality === alchemy) return icon("alchemy");
+  const type = (["farm", "mine", "warehouse", "mill", "mead", "fish", "docks"] as const)
+    .find((k) => n.id.includes(k));
   return icon(type ?? (n.id === "warmaidens" ? "forge" : n.id === "companions" ? "swords" : n.kind));
 }
 
 export function neighbors(id: string) {
   return mapGraph.edges
     .filter((e) => e.a === id || e.b === id)
-    .map((e) => ({ ...e, other: node(e.a === id ? e.b : e.a) }));
+    .map((e) => ({
+      other: node(e.a === id ? e.b : e.a),
+      sign: e.sign,
+      incoming: e.a === id ? e.reverseStrength ?? e.strength : e.strength,
+    }));
 }
 
 export function region(n: NodeSpec) {
