@@ -1,4 +1,5 @@
-import { tick, createState, tierOf, TIERS, clamp } from "../src/core/engine.ts";
+import { tick, createState, tierOf, TIERS, clamp, restingTarget } from "../src/core/engine.ts";
+import { calendarDate, dateLabel, nextSeason, yearLength, harvest, alchemy, general } from "../src/data/calendar.ts";
 import { mulberry32 } from "../src/core/rng.ts";
 import { skyrim, narratives } from "../src/data/skyrim.ts";
 import { corridors, stations, stationAssignments } from "../src/data/corridors.ts";
@@ -147,6 +148,58 @@ const capped = tick(one, createState(one), {
 });
 check("cap pressure pulls down only when above resting", capped.values.x < 96 && capped.values.x > 40,
   String(capped.values.x));
+
+// --- Skyrim dates and seasonal targets --------------------------------------
+check("Helgen opening date", calendarDate(0).weekday === "Sundas" &&
+  dateLabel(0) === "17 Last Seed, 4E 201" && calendarDate(0).season === "Autumn");
+check("Skyrim month boundaries and New Year", [
+  [15, "Heartfire"], [45, "Frostfall"], [76, "Sun's Dusk"], [106, "Evening Star"],
+  [137, "Morning Star"], [168, "Sun's Dawn"], [196, "First Seed"], [227, "Rain's Hand"],
+  [257, "Second Seed"], [288, "Midyear"], [318, "Sun's Height"], [349, "Last Seed"],
+].every(([day, name]) => dateLabel(day) === `1 ${name}, 4E ${day < 137 ? 201 : 202}`));
+check("365 days advance the year and weekday", yearLength === 365 &&
+  dateLabel(365) === "17 Last Seed, 4E 202" && calendarDate(365).weekday === "Morndas");
+check("winter spans New Year and season jumps always advance",
+  nextSeason(0) === 76 && nextSeason(76) === 168 && nextSeason(137) === 168 &&
+  nextSeason(168) === 257 && nextSeason(257) === 349);
+check("all ten farms and the alchemist have specialist profiles",
+  skyrim.nodes.filter(n => n.seasonality === harvest).length === 10 &&
+  skyrim.nodes.every(n => n.seasonality ===
+    (n.id.endsWith("_farm") ? harvest : n.id === "angelines" ? alchemy : general)));
+const farm = skyrim.nodes.find(n => n.id === "pelagia_farm");
+const solo = { ...one, nodes: [farm], relax: 0.1 };
+const beforeWinter = { ...createState(solo), day: 75 };
+const winterDay = tick(solo, beforeWinter, { rng: rng0 });
+check("entering winter pulls a farm partway toward the new target",
+  winterDay.values.pelagia_farm === farm.resting - 1.8 &&
+  restingTarget(farm, 0) === restingTarget(farm, 365));
+check("zero seasonal strength preserves the original target and movement",
+  tick(solo, beforeWinter, { rng: rng0, seasonScale: 0 }).values.pelagia_farm === farm.resting);
+check("seasonal targets stay bounded and pinned economies stay fixed",
+  restingTarget({ ...farm, resting: 98 }, 0, 2) === 100 &&
+  restingTarget({ ...farm, resting: 3 }, 76, 2) === 0 &&
+  tick(skyrim, { ...createState(skyrim), day: 75 }, { rng: rng0 }).values.thalmor === 62);
+
+// Check actual outcomes over one playthrough with trade on and noise off.
+const seasonal = { Spring: [], Summer: [], Autumn: [], Winter: [] };
+let year = createState(skyrim);
+for (let day = 1; day <= yearLength; day++) {
+  year = tick(skyrim, year, { rng: rng0, noise: 0 });
+  seasonal[calendarDate(day).season].push(year.values);
+}
+function means(profile) {
+  const group = skyrim.nodes.filter(n => !n.pinned && n.seasonality === profile);
+  return Object.fromEntries(Object.entries(seasonal).map(([season, values]) => {
+    const total = values.reduce((sum, v) => sum + group.reduce((t, n) => t + v[n.id], 0), 0);
+    return [season, total / (values.length * group.length)];
+  }));
+}
+const farms = means(harvest), shops = means(alchemy), others = means(general);
+check("farms do better in both harvest seasons",
+  Math.min(farms.Spring, farms.Autumn) > Math.max(farms.Winter, farms.Summer));
+check("alchemy peaks in winter", shops.Winter > Math.max(shops.Spring, shops.Summer, shops.Autumn));
+check("other economies do better in the warm months",
+  Math.min(others.Spring, others.Summer) > Math.max(others.Autumn, others.Winter));
 
 // --- the world at rest -------------------------------------------------------
 const horizon = 365;

@@ -195,7 +195,9 @@ within that window, including quests completed partway through a playthrough.
 
 These are paired experiments on the original engine. For each comparison, start both
 worlds with `createState`, give each a fresh `mulberry32` using the same seed, and
-call `tick` daily at default settings.
+call `tick` daily with `seasonScale: 0` and other settings at their defaults to
+reproduce the original comparison. The [seasonal checks](design.md#first-year-check)
+use the same seeds with seasonal demand enabled.
 Average over 32 consecutive seeds starting at 20261228. Keep node order and pinned
 flags fixed so the same actors receive the same random draws.
 

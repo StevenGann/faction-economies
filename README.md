@@ -5,9 +5,9 @@ A prosperity model for Skyrim's economic actors, and a web prototype that runs i
 **Live:** https://stevengann.com/faction-economies/
 
 This is the **prototype** for a Skyrim mod idea: every hold, capital, village, farm, mine, shop,
-guild, bandit band and army gets one **prosperity scalar** (0–100); signed **edges** link them;
-three drivers move the numbers — the player trading, the player's story choices, and plain
-randomness — and once per day every node is updated by its relative difference with each neighbour.
+guild, bandit band and army gets one **prosperity scalar** (0–100). Signed **edges** link them.
+Player trading, story choices, seasonal demand and daily variation move the numbers.
+Once per day every node is updated by its relative difference with each neighbour.
 The same scalar then drives everything the game shows: outfits, merchant stock and gold, prices,
 and how many people (or bandits, or soldiers) live in a place.
 
@@ -41,12 +41,17 @@ npm run smoke      # headless model checks, no browser needed
   prosperity or change over the last seven days.
 - **Advance time** in steps of 1, 7, 30 or 365 days, or play one day per second.
   Opening a dialog pauses playback. Balance is evaluated over the first in-game year.
+- **Calendar** starts on [Sundas, 17 Last Seed, 4E 201](https://en.uesp.net/wiki/Skyrim:Calendar).
+  Select the date to see seasonal targets or jump to the next season. Farms benefit
+  from spring and autumn harvests, alchemists from winter demand, and other local
+  economies from warmer weather. History shows the seasons behind the score.
 - **Player activity** changes a selected economy and advances one day. Try adding six
   points to Belethor's General Goods. The Legion and Thalmor are fixed sources.
 - **Events** toggle ongoing effects such as famine in the Reach or restoration of the
   Thieves Guild. Check the activity log for event toggles and player actions.
-- **Model settings** control daily noise and the strength of the pull toward each
-  economy's resting value. Reset clears the run and restores the defaults.
+- **Model settings** control daily noise, anchor strength and seasonal strength.
+  Set seasonal strength to zero to compare against a run with fixed targets.
+  Reset clears the run and restores the defaults.
 
 World Map uses UESP terrain and in-game screenshots of the nine hold capitals.
 See the [image credits and reuse notes](docs/artwork.md). The map spreads out

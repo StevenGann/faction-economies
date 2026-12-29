@@ -1,7 +1,8 @@
 ﻿import "@fontsource/lora/latin-500.css";
 import "./style.css";
 import "./metro.css";
-import { tick, createState, tierOf } from "./core/engine.ts";
+import { tick, createState, restingTarget, tierOf } from "./core/engine.ts";
+import { alchemy, calendarDate, dateLabel, general, harvest, months, nextSeason } from "./data/calendar.ts";
 import type { EventSpec, NodeSpec } from "./core/types.ts";
 import { mulberry32 } from "./core/rng.ts";
 import { skyrim as world, narratives } from "./data/skyrim.ts";
@@ -34,7 +35,7 @@ const atlas = createMap(
 );
 
 function record(message: string) {
-  records.unshift(`<li><b>Day ${state.day}</b>${message}</li>`);
+  records.unshift(`<li><b>${dateLabel(state.day)} · Day ${state.day}</b>${message}</li>`);
 }
 function notify(message: string) {
   $("notice").textContent = message;
@@ -49,6 +50,7 @@ function step(days: number, events: EventSpec[] = []) {
     narratives: narratives.filter((n) => active.has(n.id)),
     noise: input("noise").valueAsNumber,
     relaxScale: input("relax").valueAsNumber,
+    seasonScale: input("season-scale").valueAsNumber,
   };
   for (let i = 0; i < days; i++) {
     state = tick(world, state, { ...options, events: i === 0 ? events : [] });
@@ -111,8 +113,61 @@ function choose(id: string, focus = true) {
   $("connections").scrollTop = 0;
   refresh(focus);
 }
-function refresh(focus = false) {
+const points = (v: number) => String(Number(v.toFixed(1)));
+const signed = (v: number) => (v > 0 ? "+" : "") + points(v);
+
+function showDate() {
+  const { weekday, season } = calendarDate(state.day);
+  $("today").textContent = dateLabel(state.day);
+  $("weekday").textContent = weekday;
+  $("season").textContent = season;
+  $("season-icon").innerHTML = icon(season);
   $("day").textContent = `Day ${state.day}`;
+}
+
+function showTarget() {
+  const n = node(selected);
+  const target = restingTarget(n, state.day, input("season-scale").valueAsNumber);
+  $("rest").textContent = n.pinned ? "Fixed source" : `Target ${points(target)}`;
+  const effect = $("season-effect");
+  if (n.pinned || !n.seasonality) {
+    effect.hidden = true;
+    return;
+  }
+  effect.hidden = false;
+  const { season } = calendarDate(state.day);
+  const change = target - n.resting;
+  const adjustment = change === 0 ? "No change" : signed(change) + " to target";
+  effect.innerHTML = `${icon(season)} ${season} · ${n.seasonality.label}
+    <b class="${change > 0 ? "up" : change < 0 ? "down" : ""}">${adjustment}</b>${icon("right")}`;
+  effect.title = `Base target ${n.resting}. View the seasonal calendar.`;
+}
+
+function showCalendar() {
+  const { weekday, season } = calendarDate(state.day);
+  const scale = input("season-scale").valueAsNumber;
+  $("calendar-date").innerHTML = `${icon(season)} ${weekday}, ${dateLabel(state.day)}`;
+  $("season-table").innerHTML = months
+    .filter((m, i) => i > 0 && m.season !== months[i - 1].season)
+    .map((m) => {
+      const changes = [harvest, alchemy, general].map((p) => p.bySeason[m.season] * scale);
+      return `<tr ${m.season === season ? 'aria-current="true"' : ""}>
+        <th scope="row">${icon(m.season)} ${m.season}<small>1 ${m.name}</small></th>
+        ${changes.map((v) => `<td class="${v > 0 ? "up" : v < 0 ? "down" : ""}">${signed(v)}</td>`).join("")}
+      </tr>`;
+    })
+    .join("");
+  const next = nextSeason(state.day);
+  $("calendar-note").textContent = `Strength ${scale.toFixed(1)}× · Next season begins ${dateLabel(next)}.`;
+  $("next-season").textContent = `Advance to ${calendarDate(next).season} (+${next - state.day}d)`;
+}
+$("next-season").onclick = () => {
+  dialog.close();
+  step(nextSeason(state.day) - state.day);
+};
+
+function refresh(focus = false) {
+  showDate();
   const total = Object.values(state.values).reduce((a, b) => a + b, 0);
   $("mean").textContent = (total / world.nodes.length).toFixed(1);
   atlas.render(selected, state.values, focus);
@@ -127,7 +182,7 @@ function refresh(focus = false) {
   $("inspector").style.setProperty("--tone", tone(v));
   $("value").textContent = v.toFixed(1);
   $("tier").textContent = title(tierOf(v).label);
-  $("rest").textContent = n.pinned ? "Fixed source" : `Resting ${n.resting}`;
+  showTarget();
   $("meter").firstElementChild!.setAttribute("style", `width:${v}%`);
   const adjacent = neighbors(n.id).sort((a, b) => b.strength - a.strength);
   $("count").textContent = String(adjacent.length);
@@ -168,12 +223,25 @@ function plot() {
   const points = series
     .map((v, i) => `${32 + (i / end) * 255},${12 + (108 * (hi - v)) / (hi - lo)}`)
     .join(" ");
+  const bands = [];
+  for (let day = start; day < state.day;) {
+    const { season } = calendarDate(day);
+    const until = Math.min(nextSeason(day), state.day);
+    const x = 32 + ((day - start) / end) * 255;
+    const width = ((until - day) / end) * 255;
+    bands.push(`<g data-season="${season}">
+      <rect x="${x}" y="12" width="${width}" height="108" opacity=".08"/>
+      ${width >= 39 ? `<text x="${x + width / 2}" y="5" text-anchor="middle">${season}</text>` : ""}
+    </g>`);
+    day = until;
+  }
   $("plot").innerHTML =
-    `<svg viewBox="0 0 292 147" aria-label="Prosperity from day ${start} to day ${state.day}">
+    `<svg viewBox="0 -6 292 153" role="img" aria-label="Prosperity from ${dateLabel(start)} to ${dateLabel(state.day)}">
+    ${bands.join("")}
     ${[hi, (lo + hi) / 2, lo].map((v, i) => `<path d="M32 ${12 + i * 54}h255" stroke="#39434b"/><text x="0" y="${16 + i * 54}">${v}</text>`).join("")}
     <polygon points="32,120 ${points} 287,120" fill="var(--tone)" opacity=".1"/>
     <polyline points="${points}" fill="none" stroke="var(--tone)" stroke-width="1.8"/>
-    <text x="32" y="142">Day ${start}</text><text x="287" y="142" text-anchor="end">Day ${state.day}</text></svg>`;
+    <text x="32" y="142">${dateLabel(start)}</text><text x="287" y="142" text-anchor="end">${dateLabel(state.day)}</text></svg>`;
   $("summary").textContent =
     `${series[0].toFixed(1)} → ${series[end].toFixed(1)}  (${format(series[end] - series[0])})`;
 }
@@ -184,7 +252,12 @@ function showTab(tab: keyof typeof tabs) {
     $(id).setAttribute("aria-pressed", String(id === tab));
     $(panel).hidden = id !== tab;
   }
-  if (tab === "trend") plot();
+  if (tab === "trend") {
+    plot();
+    // On short screens the entire inspector scrolls behind the sticky action bar.
+    const inspector = $("inspector");
+    if (inspector.scrollHeight > inspector.clientHeight) inspector.scrollTop = inspector.scrollHeight;
+  }
 }
 for (const id of Object.keys(tabs) as (keyof typeof tabs)[]) $(id).onclick = () => showTab(id);
 $("period").onchange = plot;
@@ -333,18 +406,25 @@ narratives.forEach((n) => {
 });
 function readout(field: HTMLInputElement) {
   document.querySelector("output[for=" + field.id + "]")!.textContent =
-    field.valueAsNumber.toFixed(2) + (field.id === "relax" ? "×" : "");
+    field.valueAsNumber.toFixed(2) + (field.id === "noise" ? "" : "×");
 }
+const settings = [input("noise"), input("relax"), input("season-scale")];
 function defaults() {
   input("noise").value = String(world.noise);
   input("relax").value = "1";
-  readout(input("noise"));
-  readout(input("relax"));
+  input("season-scale").value = "1";
+  settings.forEach(readout);
+  showTarget();
 }
 $("defaults").onclick = defaults;
-for (const field of [input("noise"), input("relax")]) field.oninput = () => readout(field);
+for (const field of settings)
+  field.oninput = () => {
+    readout(field);
+    showTarget();
+  };
 
 const titles: Record<string, string> = {
+  calendar: "Seasonal calendar",
   ledger: "Economy ledger",
   events: "World events",
   settings: "Model settings",
@@ -360,6 +440,7 @@ function openPanel(id: string) {
   for (const section in titles) $(section).hidden = section !== id;
   dialog.dataset.panel = id;
   if (id === "ledger") ledger();
+  if (id === "calendar") showCalendar();
   if (id === "trade") target.value = node(selected).pinned ? "" : selected;
   if (id === "log")
     $("records").innerHTML = records.length

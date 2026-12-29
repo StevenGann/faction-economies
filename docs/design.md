@@ -36,7 +36,7 @@ visible and how quickly it fades. The simulator can keep advancing past day 365.
   value, no noise, no anchor, and an edge moves the hold but not them. They are the one place in
   Skyrim's economy where the money comes from outside.
 
-## The three drivers
+## The four drivers
 
 1. **Player economic activity** — buying, selling, investing. In the prototype: pick a node, pick a
    delta, apply one day.
@@ -49,6 +49,48 @@ visible and how quickly it fades. The simulator can keep advancing past day 365.
      `state.narrativeDays` so the ramp is deterministic and replayable.
 3. **Randomness** — a small per-node random term every tick: a random walk that keeps the model
    fuzzy and lets it trend.
+4. **Seasonal demand** shifts the resting target for each economy. Its existing
+   anchor determines how quickly the score responds.
+
+## Calendar and seasonal demand
+
+Day zero uses the usual new-game date from the [UESP Skyrim calendar](https://en.uesp.net/wiki/Skyrim:Calendar),
+Sundas, 17 Last Seed, 4E 201. The [Tamrielic calendar](https://en.uesp.net/wiki/Lore:Calendar)
+places Last Seed in autumn. The 365-day year has 28 days in Sun's Dawn.
+Weekdays continue across New Year, so day 365 is Morndas, 17 Last Seed, 4E 202.
+
+These are tuning choices for the [Skyrim adapter](../src/data/calendar.ts).
+The amounts are changes in **target points** at 1× seasonal strength.
+
+| Season | Starts | Farms | Alchemy | Other unpinned economies |
+|---|---|---:|---:|---:|
+| Spring | 1 Sun's Dawn | +18 | −6 | +2 |
+| Summer | 1 Second Seed | −18 | −6 | +3 |
+| Autumn | 1 Last Seed | +18 | −6 | −2 |
+| Winter | 1 Sun's Dusk | −18 | +18 | −3 |
+
+All ten farms use the harvest cycle. [Angeline's Aromatics](https://en.uesp.net/wiki/Skyrim:Angeline%27s_Aromatics)
+is the current graph's alchemy shop. Businesses have a slow 0.01 anchor, so their
+targets need a larger swing to produce a visible change within a single season.
+For example, Pelagia Farm starts at 42 with an autumn target of 60. Its first
+day's seasonal pull adds 0.18 points before considering noise and trade.
+
+Day zero preserves the authored starting scores. A tick uses the destination
+date's target, clamped to 0–100. The calendar runs off the simulation day and
+consumes no random draws. Set `seasonScale` to zero for the original baseline.
+The next-season button runs every intervening tick, including active events.
+
+### First-year check
+
+Using the 32 seeds from the [dependency review](skyrim-dependencies.md#measurements-and-checks),
+run days 1–365 at default settings without events. Average each group's scores
+over the days in each season, including both portions of autumn.
+
+| Group | Spring | Summer | Autumn | Winter |
+|---|---:|---:|---:|---:|
+| Farms | 49.89 | 47.54 | 48.83 | 45.82 |
+| Alchemy | 58.22 | 54.47 | 52.29 | 59.77 |
+| Other unpinned economies | 43.55 | 45.65 | 42.03 | 40.81 |
 
 ## The tick
 
@@ -57,7 +99,7 @@ Once per game day, in this order:
 0. Advance the narrative clock; compute this tick's noise (base + ramp).
 1. Apply events that landed during the day.
 2. Apply active narrative pressures (caps and floors, single-node or by kind).
-3. Add noise and pull each node toward its resting value by its kind's anchor.
+3. Add noise and pull each node toward its seasonally adjusted resting target by its kind's anchor.
 4. The edge pass: move every node by its relative difference with each neighbour, times the
    relationship strength.
 5. Clamp to 0..100.
@@ -116,7 +158,8 @@ Hjaalmarch, Falkreath, the Reach.
 Authored edge weights are relative (0.1 strong, 0.03 thin); `COUPLING = 0.15` converts each weight
 into the fraction of the gap moved per day, so a node with half a dozen links still moves at a pace
 the eye can follow. With `noise = 1` and the anchors above, the standard deviation across
-nodes averaged 12.3 points on day 365 in the [32 baseline runs](skyrim-dependencies.md#measurements-and-checks).
+nodes averaged 12.2 points on day 365 with seasonal demand and 12.3 in the
+[32 baseline runs](skyrim-dependencies.md#measurements-and-checks).
 
 ## Narrative events modelled so far
 

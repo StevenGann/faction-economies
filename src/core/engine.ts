@@ -1,6 +1,7 @@
 import type {
   EventSpec,
   Narrative,
+  NodeSpec,
   PressureEffect,
   RNG,
   SimState,
@@ -50,6 +51,15 @@ export interface TickOptions {
   relax?: number;
   /** Multiplier on the world's (per-kind) anchor pull. */
   relaxScale?: number;
+  /** Zero restores the unmodified resting targets. */
+  seasonScale?: number;
+}
+
+export function restingTarget(node: NodeSpec, day: number, seasonScale = 1): number {
+  if (node.pinned) return node.prosperity;
+  const offsets = node.seasonality?.offsets;
+  if (!offsets?.length) return node.resting;
+  return clamp(node.resting + offsets[day % offsets.length] * seasonScale);
 }
 
 function anchorOf(world: WorldSpec, kind: string): number {
@@ -128,7 +138,8 @@ export function tick(world: WorldSpec, state: SimState, opts: TickOptions): SimS
     }
     s[n.id] += (opts.rng() * 2 - 1) * noise;
     const relax = opts.relax ?? anchorOf(world, n.kind) * relaxScale;
-    s[n.id] += (n.resting - s[n.id]) * relax;
+    const target = restingTarget(n, state.day + 1, opts.seasonScale);
+    s[n.id] += (target - s[n.id]) * relax;
   }
 
   // 4. The edge pass: relative difference times relationship strength.

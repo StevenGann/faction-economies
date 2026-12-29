@@ -105,6 +105,7 @@
             <span id="rest"></span>
           </div>
           <div id="meter"><div></div></div>
+          <button id="season-effect" data-open="calendar"></button>
         </div>
         <div class="tabs">
           <button id="neighbors" class="current">Connections <span id="count"></span></button>
@@ -131,7 +132,14 @@
       </aside>
     </main>
     <footer>
-      <div class="date"><i data-icon="sun"></i><span id="day"></span></div>
+      <button class="date" data-open="calendar" title="Open the calendar and seasonal targets">
+        <span id="season-icon"></span>
+        <span class="stamp">
+          <span id="today"></span>
+          <small><span id="weekday"></span><span id="season"></span> · <span id="day"></span></small>
+        </span>
+        <i data-icon="down"></i>
+      </button>
       <div class="time">
         <button id="play" title="Play" aria-label="Play"></button>
         <button data-days="1" aria-label="Advance one day">+1<span> day</span></button>
@@ -170,6 +178,27 @@
         <p>Toggle ongoing events. Their effects apply as days pass.</p>
         <div id="stories"></div>
       </section>
+      <section id="calendar" hidden>
+        <div id="calendar-date"></div>
+        <p>
+          Prosperity moves toward a seasonal target. Trade, events and chance also affect it.
+          The Legion and Thalmor stay fixed.
+        </p>
+        <table>
+          <caption>Target changes in points</caption>
+          <thead>
+            <tr>
+              <th scope="col">Season starts</th>
+              <th scope="col">Farms</th>
+              <th scope="col">Alchemy</th>
+              <th scope="col">Other</th>
+            </tr>
+          </thead>
+          <tbody id="season-table"></tbody>
+        </table>
+        <p id="calendar-note"></p>
+        <button class="primary" id="next-season"></button>
+      </section>
       <section id="settings" hidden>
         <label for="noise" class="line">Daily noise <output for="noise"></output></label>
         <input id="noise" type="range" min="0" max="3" step="0.05" />
@@ -177,6 +206,9 @@
         <label for="relax" class="line">Anchor strength <output for="relax"></output></label>
         <input id="relax" type="range" min="0" max="2" step="0.05" />
         <p>How strongly each economy returns to its resting value.</p>
+        <label for="season-scale" class="line">Seasonal strength <output for="season-scale"></output></label>
+        <input id="season-scale" type="range" min="0" max="2" step="0.1" />
+        <p>Scale seasonal changes to resting targets. Set to zero to turn them off.</p>
         <button id="defaults">Restore defaults</button>
       </section>
       <section id="help" hidden>
@@ -199,6 +231,17 @@
         <p>
           Routes are a schematic guide to travel. Connections shows the actual simulation links. A business
           or faction uses a nearby station. Labyrinthian marks the pass and has no economy.
+        </p>
+        <h3>Calendar and seasons</h3>
+        <p>
+          Day 0 is Sundas, 17 Last Seed, 4E 201. Open the date to see how each season changes prosperity
+          targets or advance to the next season. Farms benefit from spring and autumn harvests, alchemists
+          from winter demand and other economies from spring and summer.
+        </p>
+        <p>
+          Dates follow the <a href="https://en.uesp.net/wiki/Skyrim:Calendar" target="_blank" rel="noopener noreferrer">Skyrim calendar</a>.
+          The <a href="https://en.uesp.net/wiki/Lore:Calendar" target="_blank" rel="noopener noreferrer">Tamrielic seasons</a>
+          start in Sun's Dawn, Second Seed, Last Seed and Sun's Dusk.
         </p>
         <h3>Run the economy</h3>
         <p>
@@ -251,7 +294,7 @@
         <button class="primary">Apply &amp; advance one day</button>
       </form>
       <section id="restart" hidden>
-        <p>Clear history, events and activity, restore model defaults and return to day 0?</p>
+        <p>Clear history, events and activity, restore model defaults and return to 17 Last Seed, 4E 201 (day 0)?</p>
         <div class="line">
           <button id="cancel">Cancel</button><button class="primary" id="confirm">Reset simulation</button>
         </div>

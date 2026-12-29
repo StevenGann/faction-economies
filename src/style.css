@@ -705,8 +705,26 @@ input {
 }
 .score {
   flex: none;
-  padding: 10px var(--gutter) 24px;
+  padding: 10px var(--gutter);
   border-bottom: 1px solid var(--line);
+}
+#season-effect {
+  color: var(--dim);
+  width: 100%;
+  padding: 9px 0 3px;
+  gap: 6px;
+  font-size: 12px;
+}
+#season-effect svg {
+  color: var(--gold);
+  width: 15px;
+}
+#season-effect b {
+  margin-left: auto;
+  font-weight: 550;
+}
+#season-effect:hover {
+  color: var(--ink);
 }
 #tier {
   color: var(--tone);
@@ -792,6 +810,18 @@ input {
   font: 10px Inter;
   fill: var(--dim);
 }
+[data-season="Autumn"] {
+  fill: var(--struggling);
+}
+[data-season="Winter"] {
+  fill: var(--prospering);
+}
+[data-season="Spring"] {
+  fill: var(--thriving);
+}
+[data-season="Summer"] {
+  fill: var(--steady);
+}
 #plot p {
   padding: 25px 0;
 }
@@ -864,13 +894,34 @@ footer {
 .date {
   padding-left: var(--gutter);
   gap: 11px;
-  font: 500 22px var(--serif);
+  font: 500 17px var(--serif);
   white-space: nowrap;
+  text-align: left;
+  min-height: 45px;
 }
-.date svg {
-  width: 26px;
-  height: 26px;
+.stamp {
+  display: grid;
+  gap: 4px;
+  width: 210px;
+}
+.stamp small {
+  font:
+    500 12px/1.2 Inter,
+    sans-serif;
+  letter-spacing: normal;
+  color: var(--dim);
+}
+#weekday::after {
+  content: " · ";
+}
+#season-icon svg {
+  width: 24px;
+  height: 24px;
   color: var(--gold);
+}
+.date > svg {
+  width: 15px;
+  color: var(--dim);
 }
 .time {
   gap: 8px;
@@ -1080,14 +1131,63 @@ output {
 }
 #records li {
   padding: 12px 0;
-  display: flex;
-  gap: 16px;
   font-size: 13px;
 }
 #records b {
+  display: block;
+  margin-bottom: 4px;
   font-weight: 550;
-  min-width: 70px;
   color: var(--gold);
+}
+#calendar-date {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--gold);
+  font-weight: 600;
+  margin-bottom: 12px;
+}
+#calendar table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 16px 0;
+  font-size: 14px;
+}
+#calendar caption {
+  text-align: left;
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+#calendar th,
+#calendar td {
+  padding: 9px 6px;
+  text-align: center;
+  font-weight: 550;
+  border-bottom: 1px solid var(--line);
+}
+#calendar th:first-child {
+  text-align: left;
+  padding-left: 9px;
+}
+#calendar thead,
+#calendar small,
+#calendar-note {
+  color: var(--dim);
+  font-size: 12px;
+}
+#calendar small {
+  display: block;
+  margin-left: 23px;
+  font-weight: 400;
+}
+#calendar th svg {
+  width: 16px;
+  margin-right: 3px;
+}
+#calendar [aria-current] {
+  background: var(--raised);
+  color: var(--gold);
+  box-shadow: inset 3px 0 var(--gold);
 }
 dialog[data-panel="ledger"] {
   width: min(600px, 94vw);
@@ -1153,9 +1253,13 @@ dialog[data-panel="ledger"] {
   pointer-events: none;
 }
 
-@media (max-width: 1130px) {
+@media (max-width: 1320px) {
   .time button:not(#play) span,
-  #journal span,
+  #journal span {
+    display: none;
+  }
+}
+@media (max-width: 1130px) {
   .utilities span {
     display: none;
   }
@@ -1175,7 +1279,10 @@ dialog[data-panel="ledger"] {
     gap: 10px;
   }
   .date {
-    font-size: 19px;
+    font-size: 15px;
+  }
+  .stamp {
+    width: 184px;
   }
 
   #legend span {
@@ -1196,7 +1303,7 @@ dialog[data-panel="ledger"] {
   }
   .score {
     padding-top: 6px;
-    padding-bottom: 15px;
+    padding-bottom: 6px;
   }
   .score .line + .line {
     margin: 0 0 5px;
@@ -1278,7 +1385,6 @@ dialog[data-panel="ledger"] {
     width: 36px;
     height: 36px;
   }
-  .map-tools,
   .zoom {
     z-index: 2;
   }
@@ -1312,7 +1418,7 @@ dialog[data-panel="ledger"] {
     --gutter: 14px;
   }
   body {
-    grid-template-rows: 96px 1fr calc(62px + env(safe-area-inset-bottom));
+    grid-template-rows: 96px 1fr calc(86px + env(safe-area-inset-bottom));
   }
   .mast {
     display: grid;
@@ -1391,16 +1497,28 @@ dialog[data-panel="ledger"] {
     height: 37px;
   }
   .date {
-    font-size: 16px;
+    grid-column: 1 / -1;
+    font-size: 14px;
     padding-left: 0;
+    min-height: 33px;
   }
-  .date svg {
+  .stamp {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+  }
+  .stamp small {
+    font-size: 11px;
+  }
+  .date #season-icon {
     display: none;
   }
   .time {
     border: 0;
     padding: 0;
     gap: 5px;
+    justify-content: space-between;
   }
   .time button:not(#play) {
     padding-inline: 7px;
@@ -1409,15 +1527,18 @@ dialog[data-panel="ledger"] {
     font-size: 11px;
   }
   footer {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    grid-template-rows: 34px 42px;
+    align-content: center;
     padding-inline: 10px;
-    justify-content: space-between;
-    gap: 5px;
+    gap: 0 12px;
   }
   #journal {
     margin: 0;
   }
   #notice {
-    bottom: 75px;
+    bottom: 94px;
   }
   dialog > header,
   dialog > section,
@@ -1449,7 +1570,19 @@ dialog[data-panel="ledger"] {
     font-size: 11px;
   }
   .date {
-    font-size: 14px;
+    font-size: 13px;
+  }
+  #calendar th,
+  #calendar td {
+    padding: 8px 3px;
+    font-size: 12px;
+  }
+  #calendar th svg {
+    display: none;
+  }
+  #calendar small {
+    margin: 0;
+    font-size: 11px;
   }
   #legend {
     font-size: 9px;
@@ -1459,6 +1592,9 @@ dialog[data-panel="ledger"] {
   }
 }
 @media (max-width: 375px) {
+  .date > svg {
+    display: none;
+  }
   .capital strong {
     font-size: 13px;
   }
@@ -1480,6 +1616,25 @@ dialog[data-panel="ledger"] {
   }
 }
 @media (max-height: 600px) {
+  dialog[data-panel="calendar"] > header {
+    padding-block: 8px;
+  }
+  #calendar {
+    padding-block: 10px;
+  }
+  #calendar p {
+    font-size: 12px;
+  }
+  #calendar table {
+    margin: 8px 0;
+  }
+  #calendar th,
+  #calendar td {
+    padding-block: 5px;
+  }
+  #calendar #next-season {
+    margin-top: 10px;
+  }
   #inspector {
     overflow: auto;
     display: block;

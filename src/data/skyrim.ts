@@ -1,4 +1,5 @@
-import type { EdgeSpec, Narrative, NodeSpec, WorldSpec } from "../core/types.ts";
+﻿import type { EdgeSpec, Narrative, NodeSpec, WorldSpec } from "../core/types.ts";
+import { alchemy, general, harvest } from "./calendar.ts";
 
 const n = (
   id: string,
@@ -7,8 +8,9 @@ const n = (
   x: number,
   y: number,
   prosperity: number,
+  seasonality: NodeSpec["seasonality"] = general,
   resting = prosperity,
-): NodeSpec => ({ id, name, kind, x, y, prosperity, resting });
+): NodeSpec => ({ id, name, kind, x, y, prosperity, resting, seasonality });
 
 /**
  * Authored weights are relative: 0.1 is a strong link, 0.03 a thin one. COUPLING
@@ -68,18 +70,18 @@ const nodes: NodeSpec[] = [
   n("belethors", "Belethor's General Goods", "business", 0.505, 0.545, 48),
   n("warmaidens", "Warmaiden's", "business", 0.493, 0.556, 55),
   n("honningbrew", "Honningbrew Meadery", "business", 0.55, 0.49, 52),
-  n("battleborn_farm", "Battle-Born Farm", "business", 0.46, 0.59, 48),
-  n("pelagia_farm", "Pelagia Farm", "business", 0.43, 0.51, 42),
-  n("chillfurrow_farm", "Chillfurrow Farm", "business", 0.56, 0.57, 42),
+  n("battleborn_farm", "Battle-Born Farm", "business", 0.46, 0.59, 48, harvest),
+  n("pelagia_farm", "Pelagia Farm", "business", 0.43, 0.51, 42, harvest),
+  n("chillfurrow_farm", "Chillfurrow Farm", "business", 0.56, 0.57, 42, harvest),
   n("riverwood_trader", "Riverwood Trader", "business", 0.425, 0.615, 44),
   n("riverwood_mill", "Riverwood Lumber Mill", "business", 0.445, 0.64, 46),
-  n("cowflop_farm", "Cowflop Farm", "business", 0.315, 0.515, 40),
+  n("cowflop_farm", "Cowflop Farm", "business", 0.315, 0.515, 40, harvest),
 
   // Solitude
-  n("angelines", "Angeline's Aromatics", "business", 0.215, 0.165, 50),
+  n("angelines", "Angeline's Aromatics", "business", 0.215, 0.165, 50, alchemy),
   n("bits_and_pieces", "Bits and Pieces", "business", 0.228, 0.172, 42),
   n("solitude_sawmill", "Solitude Sawmill", "business", 0.245, 0.19, 50),
-  n("katlas_farm", "Katla's Farm", "business", 0.238, 0.205, 46),
+  n("katlas_farm", "Katla's Farm", "business", 0.238, 0.205, 46, harvest),
   n("east_empire_warehouse", "East Empire Company Warehouse", "business", 0.21, 0.19, 62),
 
   // Hjaalmarch, the Pale, Winterhold
@@ -89,18 +91,18 @@ const nodes: NodeSpec[] = [
   n("frozen_hearth", "The Frozen Hearth", "business", 0.705, 0.18, 30),
 
   // Eastmarch
-  n("brandy_mug_farm", "Brandy-Mug Farm", "business", 0.86, 0.35, 42),
-  n("hlaalu_farm", "Hlaalu Farm", "business", 0.875, 0.37, 46),
-  n("hollyfrost_farm", "Hollyfrost Farm", "business", 0.845, 0.33, 42),
+  n("brandy_mug_farm", "Brandy-Mug Farm", "business", 0.86, 0.35, 42, harvest),
+  n("hlaalu_farm", "Hlaalu Farm", "business", 0.875, 0.37, 46, harvest),
+  n("hollyfrost_farm", "Hollyfrost Farm", "business", 0.845, 0.33, 42, harvest),
   n("windhelm_docks", "Windhelm Docks", "business", 0.87, 0.395, 56),
 
   // Falkreath, the Reach, the Rift
   n("falkreath_lumber_mill", "Falkreath Lumber Mill", "business", 0.455, 0.795, 36),
-  n("corpselight_farm", "Corpselight Farm", "business", 0.425, 0.785, 34),
+  n("corpselight_farm", "Corpselight Farm", "business", 0.425, 0.785, 34, harvest),
   n("cidhna_mine", "Cidhna Mine", "business", 0.1, 0.655, 34),
   n("sanuarach_mine", "Sanuarach Mine", "business", 0.15, 0.545, 34),
   n("blackbriar_meadery", "Black-Briar Meadery", "business", 0.785, 0.685, 62),
-  n("snow_shod_farm", "Snow-Shod Farm", "business", 0.8, 0.735, 42),
+  n("snow_shod_farm", "Snow-Shod Farm", "business", 0.8, 0.735, 42, harvest),
   n("redbelly_mine", "Redbelly Mine", "business", 0.855, 0.605, 40),
 
   // guilds and factions

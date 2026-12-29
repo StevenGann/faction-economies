@@ -20,6 +20,8 @@ export interface NodeSpec {
   prosperity: number;
   /** The value the node's own daily activity pulls it toward, 0..100. */
   resting: number;
+  /** Repeating daily changes to the resting target, starting at day zero. */
+  seasonality?: { label: string; offsets: readonly number[] };
   /**
    * Held at a constant value by an outside power: no noise, no anchor, and the
    * edges move the other end but not this one. A source, not a participant.
