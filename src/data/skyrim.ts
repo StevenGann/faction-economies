@@ -129,6 +129,16 @@ const nodes: NodeSpec[] = [
   n("forsworn", "Forsworn", "forsworn", 0.1, 0.58, 34),
 ];
 
+/**
+ * The Empire and the Dominion pay for their Legion and their justiciars out of
+ * treasuries in Skyrim's not: their nodes are sources, held at a constant
+ * value, and the money reaches Skyrim as edges into the holds.
+ */
+for (const id of ["imperial_legion", "thalmor"]) {
+  const node = nodes.find((x) => x.id === id);
+  if (node) node.pinned = true;
+}
+
 const edges: EdgeSpec[] = [
   // capital <-> hold
   e("solitude", "hold_haafingar", 1, 0.1),
@@ -259,9 +269,18 @@ const edges: EdgeSpec[] = [
   e("forsworn", "markarth", 1, 0.03),
   e("forsworn", "karthwasten", 1, 0.03),
   e("forsworn", "soljunds_sinkhole", 1, 0.03),
+  // Outside money. The Legion and the Thalmor are pinned sources: whatever the
+  // holds do, their own value does not move, and what they spend lands here.
+  e("imperial_legion", "hold_haafingar", 1, 0.1),
+  e("imperial_legion", "solitude", 1, 0.05),
+  e("imperial_legion", "hold_hjaalmarch", 1, 0.04),
+  e("imperial_legion", "hold_falkreath", 1, 0.05),
+  e("imperial_legion", "hold_reach", 1, 0.05),
+  e("thalmor", "hold_haafingar", 1, 0.05),
+  e("thalmor", "solitude", 1, 0.03),
 ];
 
-/** Narrative pressures the player can turn on: caps that pull a node down. */
+/** Narrative pressures the player can turn on. */
 export const narratives: Narrative[] = [
   {
     id: "whiterun_empire",
@@ -292,6 +311,24 @@ export const narratives: Narrative[] = [
     label: "Bandit camps cleared in the Rift",
     effects: [{ node: "bandits_rift", mode: "cap", resting: 12, rate: 0.06 }],
   },
+  {
+    id: "dark_brotherhood_destroyed",
+    label: "Destroy the Dark Brotherhood",
+    effects: [],
+    // Nobody is doing the quiet work any more: the day-to-day gets noisier
+    // by a little more every tick they are gone.
+    noisePerDay: 0.005,
+  },
+  {
+    id: "thieves_guild_restored",
+    label: "Thieves Guild restored (Mercer defeated)",
+    effects: [
+      // The guild rules the underworld again: bandits across Skyrim get
+      // squeezed. The guild itself is back in the way it was before Mercer.
+      { kinds: ["bandit"], mode: "cap", resting: 22, rate: 0.03 },
+      { node: "thieves_guild", mode: "floor", resting: 65, rate: 0.02 },
+    ],
+  },
 ];
 
 export const skyrim: WorldSpec = {
@@ -299,5 +336,19 @@ export const skyrim: WorldSpec = {
   nodes,
   edges,
   noise: 1,
-  relax: 0.1,
+  relax: 0.05,
+  // The anchor is a node's inertia. A capital or a hold is a big economy and
+  // takes months to move; an independent farm or a hamlet feels every bad week;
+  // bandits are held a bit harder than their neighbours because the predation
+  // edge is self-reinforcing and needs the anchor to stay off the rails.
+  relaxByKind: {
+    hold: 0.05,
+    capital: 0.05,
+    guild: 0.04,
+    faction: 0.03,
+    village: 0.02,
+    business: 0.01,
+    bandit: 0.06,
+    forsworn: 0.05,
+  },
 };

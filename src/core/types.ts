@@ -20,6 +20,11 @@ export interface NodeSpec {
   prosperity: number;
   /** The value the node's own daily activity pulls it toward, 0..100. */
   resting: number;
+  /**
+   * Held at a constant value by an outside power: no noise, no anchor, and the
+   * edges move the other end but not this one. A source, not a participant.
+   */
+  pinned?: boolean;
 }
 
 export interface EdgeSpec {
@@ -39,10 +44,14 @@ export interface WorldSpec {
   noise: number;
   /** Pull toward `resting` each tick. */
   relax: number;
+  /** Per-kind anchor pull. Falls back to `relax`. */
+  relaxByKind?: Partial<Record<Kind, number>>;
 }
 
 export interface PressureEffect {
-  node: string;
+  node?: string;
+  /** Target every node of these kinds instead of one node. */
+  kinds?: Kind[];
   /** "cap" pulls a node down when above resting; "floor" lifts it when below. */
   mode: "cap" | "floor";
   resting: number;
@@ -53,6 +62,11 @@ export interface Narrative {
   id: string;
   label: string;
   effects: PressureEffect[];
+  /**
+   * Extra Brownian motion added to EVERY tick this narrative has been active.
+   * Nobody is hunting them: the noise grows a little every day they are gone.
+   */
+  noisePerDay?: number;
 }
 
 export interface EventSpec {
@@ -63,6 +77,8 @@ export interface EventSpec {
 export interface SimState {
   day: number;
   values: Record<string, number>;
+  /** Ticks each narrative has been active, keyed by narrative id. */
+  narrativeDays: Record<string, number>;
 }
 
 export type RNG = () => number;

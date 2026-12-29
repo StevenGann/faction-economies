@@ -5,24 +5,45 @@ The model, its drivers, and the decisions made for the first cut.
 ## The model
 
 - **One scalar per node, 0–100.** Prosperity is throughput, not stock: a hold that hoards gold and
-  never trades is poor under this model, and a hold turning thin margins fast is rich.
+  never trades is poor under this model, and a hold turning thin margins fast is rich. A bandit
+  node carries the same kind of number — the band's own prosperity, loot and recruits — not a
+  separate "pressure" quantity.
 - **Nodes are roles, not people.** A shop survives its keeper. When Belethor dies and Ysolda takes
   over, the shop keeps its value and the binding re-attaches to her. Hold, capital, village,
   business, guild, faction, bandit band, Forsworn — each is a node with its own scalar.
 - **Edges are signed and weighted.** A trade link is positive; a predation link is negative.
   Boundary villages carry a second, thinner edge to the neighbouring hold.
-- **Nodes carry a resting point.** Each node's own daily activity (its jobs, its trade) pulls it
-  toward a resting value — a shop that is a shop, a mine that is a mine. Without this anchor the
-  edge pass would flatten the whole map to a single number within a couple of weeks.
+- **Anchors by kind.** Each node's own daily activity pulls it toward a resting value — a shop
+  that is a shop, a mine that is a mine. The pull is per kind: a capital is a big economy that
+  takes months to move, a farm feels every bad week.
+
+  | kind | anchor |
+  |---|---|
+  | hold, capital | 0.05 |
+  | guild | 0.04 |
+  | faction | 0.03 |
+  | village | 0.02 |
+  | business | 0.01 |
+  | bandit | 0.06 |
+  | forsworn | 0.05 |
+
+  Bandits are held harder than anything else because their link is self-reinforcing and the anchor
+  is the only thing keeping the pair off the rails (see Edge semantics).
+- **Sources, not participants.** The Empire and Dominion nodes are **pinned**: held at a constant
+  value, no noise, no anchor, and an edge moves the hold but not them. They are the one place in
+  Skyrim's economy where the money comes from outside.
 
 ## The three drivers
 
 1. **Player economic activity** — buying, selling, investing. In the prototype: pick a node, pick a
    delta, apply one day.
-2. **Player narrative** — quests and non-trading actions, authored case by case as pressures. In
-   the prototype these are *caps*: while active, a node above the cap is pulled down toward it.
-   (For example: a hold handed to the Empire by the Civil War or Season Unending has its
-   Stormcloak-sympathising spirit capped below its old resting point.)
+2. **Player narrative** — quests and non-trading actions, authored case by case. Two forms:
+   - **pressure**: while active, a node above a cap is pulled down toward it (or a node below a
+     floor is lifted). A pressure can name one node or a whole kind — "the Thieves Guild is back"
+     caps every bandit node at 22.
+   - **noise ramp**: a narrative can add Brownian motion per tick it has been active. Destroying
+     the Dark Brotherhood adds 0.005 to every node's daily noise for each day since, counted in
+     `state.narrativeDays` so the ramp is deterministic and replayable.
 3. **Randomness** — a small per-node random term every tick: a random walk that keeps the model
    fuzzy and lets it trend.
 
@@ -30,30 +51,34 @@ The model, its drivers, and the decisions made for the first cut.
 
 Once per game day, in this order:
 
+0. Advance the narrative clock; compute this tick's noise (base + ramp).
 1. Apply events that landed during the day.
-2. Apply active narrative pressures (caps and floors).
-3. Add noise and pull each node toward its resting value.
+2. Apply active narrative pressures (caps and floors, single-node or by kind).
+3. Add noise and pull each node toward its resting value by its kind's anchor.
 4. The edge pass: move every node by its relative difference with each neighbour, times the
    relationship strength.
 5. Clamp to 0..100.
+
+Pinned nodes skip 1–4 entirely: no events, no pressure, no noise, no anchor, no edge movement.
 
 ## Edge semantics
 
 A **trade edge (+1)** is an equalizer: the gap between the two values closes.
 
-A **predation edge (−1)** cannot be a sign-flipped equalizer. Flipping the sign gives the pair
-positive feedback (a rich hold drives its bandits ever lower, a poor one drives them ever higher),
-and the pair runs to the rails in a few weeks. The first build did exactly that and every bandit
-node sat at 0 with every hold at 100.
+A **predation edge (−1)** is the same rule with the sign flipped: the gap widens. The richer end
+of a predation link gains and the poorer end loses — a poor hold pushes its bandits up, a strong
+band gives its hold another reason to stay poor. The rule is the authored one: *relative
+difference times relationship strength*.
 
-The prototype instead makes a predation edge **zero-sum**: the two values are pushed to sum to
-100. One side's gain is the other's loss, the gap widens as a consequence, and the pair has a
-stable resting point instead of an explosive one. That is the one place the engine's arithmetic
-departs from "relative difference times strength" as first written, and it is the thing most
-worth arguing with.
+That makes the pair positively self-reinforcing, so the anchor is load-bearing. Stability needs a
+node's anchor to exceed twice its total predation strength; the bandit anchor (0.06) sits well
+above their 0.0165, which is why this is stable. Below that, the pair runs to the rails. An earlier
+build tried a zero-sum rule to stop that; it was replaced once the anchor existed and the sign flip
+turned out to hold. The invariant to keep in mind when retuning: **anchor > 2 × the node's sum of
+negative edge strengths.**
 
-Both directions of the sign have been kept: a richer Reach raises the Forsworn node (positive
-link), richer holds lower their bandit node and vice versa (negative link).
+Both directions of the sign stay: a richer Reach raises the Forsworn node (positive link), richer
+holds lower their bandit node (negative link).
 
 ## Tiers
 
@@ -72,7 +97,7 @@ The boundaries were placed on the prototype's 365-day distribution, not derived 
 
 ## The data (Skyrim)
 
-`src/data/skyrim.ts` is a 77-node, 110-edge first pass:
+`src/data/skyrim.ts` is a 77-node, 117-edge first pass:
 
 - 9 holds, 9 capitals, 11 villages (boundary ones linked to two holds)
 - 29 businesses — farms, mines, mills, shops, meaderies, the East Empire warehouse
@@ -81,19 +106,35 @@ The boundaries were placed on the prototype's 365-day distribution, not derived 
 - one bandit node per hold (negative links), one Forsworn node (positive links to the Reach)
 
 The funding asymmetry is in the graph: the Stormcloaks take edges from Eastmarch and Windhelm and
-thin links from the holds; the Imperial Legion and the Thalmor carry **no edges at all**, because
-they are funded from outside Skyrim.
+thin links from their holds. The Imperial Legion and the Thalmor are **pinned sources** at 62,
+spending into the holds they garrison — Haafingar (the Legion's high command, the Thalmor embassy),
+Hjaalmarch, Falkreath, the Reach.
 
 Authored edge weights are relative (0.1 strong, 0.03 thin); `COUPLING = 0.15` converts each weight
 into the fraction of the gap moved per day, so a node with half a dozen links still moves at a pace
-the eye can follow. `noise = 1` and `relax = 0.1` were chosen from a quick sweep so the map keeps a
-spread around its authored values (tier-coloured, 13–63 after a year) instead of collapsing.
+the eye can follow. `noise = 1` and the anchor table above were chosen from a sweep so the map
+keeps its spread around the authored values (tier-coloured, sd ≈ 12 after three years, nothing on
+the rails) instead of collapsing or exploding.
+
+## Narrative events modelled so far
+
+| Narrative | Effect |
+|---|---|
+| Civil War — Whiterun Hold falls to the Empire | caps Whiterun hold and city |
+| Civil War — Eastmarch falls to the Empire | caps Eastmarch and the Stormcloaks |
+| Famine in the Reach | caps the Reach and Markarth |
+| Bandit camps cleared in the Rift | caps the Rift bandits |
+| Destroy the Dark Brotherhood | +0.005 noise to every node per day since, compounding |
+| Thieves Guild restored (Mercer defeated) | caps every bandit at 22 (rate 0.03); lifts the guild toward 65 |
 
 ## Open questions
 
-- Is prosperity the right scalar for a bandit node, or should its scalar be something like
-  *pressure* and only read inversely against the hold?
-- Should the anchor's strength vary by kind (a capital holds its shape, a hamlet is easily swayed)?
-- What is the right relationship strength for war: does a hold under occupation suppress the
-  Stormcloak node in every hold, or only its own?
-- Does the same edge pass want a decay term as the gap widens (rather than the zero-sum rule)?
+- How strong should the outside money be? The pinned value (62) and the edge weights into the
+  Imperial holds are guesses — they set both the level Haafingar sits at and how much the Empire
+  lifts a hold it garrisons.
+- The Dark Brotherhood's noise ramp has no ceiling: at 0.005 a day the map reaches the rails after
+  about two years. Cap the noise, or let a long-served destruction keep destabilising?
+- The war relationship strength: a hold under occupation should stop feeding its own Stormcloak
+  camp (per-hold camp nodes, next pass), not suppress the faction node in every hold.
+- Whether a single "Stormcloak Army" node is coarse enough to keep: camps per hold are the agreed
+  next shape.

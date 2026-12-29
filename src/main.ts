@@ -16,7 +16,7 @@ let history: Record<string, number[]> = {};
 let selected = "whiterun";
 const active = new Set<string>();
 let noise = world.noise;
-let relax = world.relax;
+let relaxScale = 1;
 
 const RADIUS: Record<string, number> = {
   hold: 7.5,
@@ -37,8 +37,8 @@ function initHistory(): void {
 }
 initHistory();
 
-function activePressures() {
-  return narratives.filter((x) => active.has(x.id)).flatMap((x) => x.effects);
+function activeNarratives() {
+  return narratives.filter((x) => active.has(x.id));
 }
 
 function step(days: number, events: EventSpec[] = []): void {
@@ -46,9 +46,9 @@ function step(days: number, events: EventSpec[] = []): void {
     state = tick(world, state, {
       rng,
       events: i === 0 ? events : [],
-      pressures: activePressures(),
+      narratives: activeNarratives(),
       noise,
-      relax,
+      relaxScale,
     });
     for (const n of world.nodes) history[n.id].push(state.values[n.id]);
   }
@@ -128,7 +128,7 @@ function updatePanel(): void {
   const v = state.values[n.id];
   const t = tierOf(v);
   selName.textContent = n.name;
-  selKind.textContent = `${n.kind} · resting ${n.resting}`;
+  selKind.textContent = `${n.kind} · resting ${n.resting}${n.pinned ? " · pinned source" : ""}`;
   selValue.textContent = `${v.toFixed(1)} · ${t.label}`;
   drawChart();
   updateMovers();
@@ -413,12 +413,12 @@ $<HTMLButtonElement>("ev-apply").addEventListener("click", () => {
 const noiseSlider = $<HTMLInputElement>("noise");
 const relaxSlider = $<HTMLInputElement>("relax");
 noiseSlider.value = String(noise);
-relaxSlider.value = String(relax);
+relaxSlider.value = String(relaxScale);
 noiseSlider.addEventListener("input", () => {
   noise = Number(noiseSlider.value);
 });
 relaxSlider.addEventListener("input", () => {
-  relax = Number(relaxSlider.value);
+  relaxScale = Number(relaxSlider.value);
 });
 
 fillNodeSelect();

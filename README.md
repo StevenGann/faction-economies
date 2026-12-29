@@ -29,10 +29,13 @@ npm run smoke      # headless model checks, no browser needed
 - **Advance time** — +1 / +7 / +30 / +365 days. The tick is one game day.
 - **Player activity** — pick any node, pick a delta, and apply it; one day passes. (Selling an
   enchanted sword to Belethor's General Goods is `belethors +6`.)
-- **Narrative** — toggle events like *Whiterun Hold falls to the Empire* or *Famine in the Reach*.
-  These are persistent caps that drag a node toward a new resting point while they are on.
-- **Model** — sliders for the noise and the anchor pull, so the dynamics can be felt rather than
-  argued about.
+- **Narrative** — toggle events like *Whiterun Hold falls to the Empire*, *Famine in the Reach*,
+  *Destroy the Dark Brotherhood* or *Thieves Guild restored*. Most are caps that drag a node toward
+  a new resting point while they are on; some are kind-wide (a restored guild squeezes every bandit
+  band), and one is a noise ramp (with the Brotherhood gone every day is a little noisier than the
+  last).
+- **Model** — sliders for the noise and the anchor scale, so the dynamics can be felt rather than
+  argued about. The anchor is per kind: a capital is slow, a farm is not.
 - **Click any node** — its value, tier, and a history chart. Hover for values.
 
 ## First-pass caveats

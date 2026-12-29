@@ -1,5 +1,6 @@
 import type {
   EventSpec,
+  Narrative,
   PressureEffect,
   RNG,
   SimState,
@@ -32,7 +33,7 @@ export function clamp(value: number, lo = 0, hi = 100): number {
 export function createState(world: WorldSpec): SimState {
   const values: Record<string, number> = {};
   for (const n of world.nodes) values[n.id] = clamp(n.prosperity);
-  return { day: 0, values };
+  return { day: 0, values, narrativeDays: {} };
 }
 
 export interface TickOptions {
@@ -41,30 +42,77 @@ export interface TickOptions {
   events?: EventSpec[];
   /** Narrative pressures active on this tick. */
   pressures?: PressureEffect[];
+  /** Narratives active on this tick. Their effects and noise ramp apply. */
+  narratives?: Narrative[];
   /** Override the world's noise. */
   noise?: number;
-  /** Override the world's anchor pull. */
+  /** Override the world's anchor pull for every node. */
   relax?: number;
+  /** Multiplier on the world's (per-kind) anchor pull. */
+  relaxScale?: number;
+}
+
+function anchorOf(world: WorldSpec, kind: string): number {
+  const byKind = world.relaxByKind as Record<string, number> | undefined;
+  return byKind?.[kind] ?? world.relax;
+}
+
+/** One narrative's effects, with kind-targeted effects expanded per node. */
+function expand(world: WorldSpec, effects: PressureEffect[]): PressureEffect[] {
+  const out: PressureEffect[] = [];
+  for (const e of effects) {
+    if (e.kinds) {
+      for (const n of world.nodes) {
+        if (e.kinds.includes(n.kind)) out.push({ ...e, node: n.id });
+      }
+    } else if (e.node) {
+      out.push(e);
+    }
+  }
+  return out;
 }
 
 /**
  * One day. The drivers land first, then the edges move every node by its
  * relative difference with each neighbour, times the relationship strength.
+ *
+ * A trade edge (+1) closes the gap between the two values. A predation edge
+ * (-1) widens it: the richer end of a predation link gains and the poorer end
+ * loses. That makes a bandit pair self-reinforcing, which is why the anchor
+ * has to exist — a node's own daily activity is what keeps the gap from
+ * running to the rails.
  */
 export function tick(world: WorldSpec, state: SimState, opts: TickOptions): SimState {
-  const noise = opts.noise ?? world.noise;
-  const relax = opts.relax ?? world.relax;
   const s: Record<string, number> = { ...state.values };
+  const pinned = new Set(world.nodes.filter((n) => n.pinned).map((n) => n.id));
+
+  // 0. Narrative clock. A narrative's first tick counts as day 0, so an effect
+  //    that says "per tick" cannot act on the day it is switched on.
+  const activeNarratives = opts.narratives ?? [];
+  const narrativeDays: Record<string, number> = { ...(state.narrativeDays ?? {}) };
+  let noiseRamp = 0;
+  for (const na of activeNarratives) {
+    const before = narrativeDays[na.id] ?? 0;
+    narrativeDays[na.id] = before + 1;
+    noiseRamp += (na.noisePerDay ?? 0) * before;
+  }
+  const noise = (opts.noise ?? world.noise) + noiseRamp;
+  const relaxScale = opts.relaxScale ?? 1;
 
   // 1. Player-driven economic activity.
   for (const e of opts.events ?? []) {
-    if (e.node in s) s[e.node] += e.delta;
+    if (e.node in s && !pinned.has(e.node)) s[e.node] += e.delta;
   }
 
   // 2. Player-driven narrative pressure.
-  for (const p of opts.pressures ?? []) {
+  const pressures: PressureEffect[] = [
+    ...(opts.pressures ?? []),
+    ...activeNarratives.flatMap((na) => expand(world, na.effects)),
+  ];
+  for (const p of pressures) {
+    if (!p.node) continue;
     const v = s[p.node];
-    if (v === undefined || v === null) continue;
+    if (v === undefined || v === null || pinned.has(p.node)) continue;
     if (p.mode === "cap" && v > p.resting) {
       s[p.node] = p.resting + (v - p.resting) * (1 - p.rate);
     } else if (p.mode === "floor" && v < p.resting) {
@@ -74,31 +122,29 @@ export function tick(world: WorldSpec, state: SimState, opts: TickOptions): SimS
 
   // 3. Randomness and the node's own daily activity.
   for (const n of world.nodes) {
+    if (pinned.has(n.id)) {
+      s[n.id] = n.prosperity;
+      continue;
+    }
     s[n.id] += (opts.rng() * 2 - 1) * noise;
+    const relax = opts.relax ?? anchorOf(world, n.kind) * relaxScale;
     s[n.id] += (n.resting - s[n.id]) * relax;
   }
 
   // 4. The edge pass: relative difference times relationship strength.
-  //    A trade edge (+1) pulls the two values together. A predation edge (-1)
-  //    is zero-sum: the two values are pushed to sum to 100, so one side's
-  //    gain is the other's loss and the gap widens as a consequence.
+  //    +1 closes the gap, -1 widens it. A pinned node keeps its value, so the
+  //    other end takes the whole move.
   const delta: Record<string, number> = {};
   for (const n of world.nodes) delta[n.id] = 0;
   for (const e of world.edges) {
-    if (e.sign === 1) {
-      const flow = e.strength * (s[e.a] - s[e.b]);
-      delta[e.a] -= flow;
-      delta[e.b] += flow;
-    } else {
-      const flow = e.strength * (100 - s[e.a] - s[e.b]);
-      delta[e.a] += flow;
-      delta[e.b] += flow;
-    }
+    const flow = e.sign * e.strength * (s[e.a] - s[e.b]);
+    if (!pinned.has(e.a)) delta[e.a] -= flow;
+    if (!pinned.has(e.b)) delta[e.b] += flow;
   }
-  for (const n of world.nodes) s[n.id] += delta[n.id];
+  for (const n of world.nodes) if (!pinned.has(n.id)) s[n.id] += delta[n.id];
 
   // 5. The scalar is clamped to 0..100.
   for (const n of world.nodes) s[n.id] = clamp(s[n.id]);
 
-  return { day: state.day + 1, values: s };
+  return { day: state.day + 1, values: s, narrativeDays };
 }

@@ -38,8 +38,14 @@ check(
   skyrim.nodes.every((n) => n.x >= 0 && n.x <= 1 && n.y >= 0 && n.y <= 1),
 );
 check(
-  "narrative nodes exist",
-  narratives.every((na) => na.effects.every((p) => ids.has(p.node))),
+  "narrative targets exist",
+  narratives.every((na) =>
+    na.effects.every((p) =>
+      p.kinds
+        ? p.kinds.every((k) => skyrim.nodes.some((n) => n.kind === k))
+        : ids.has(p.node),
+    ),
+  ),
 );
 
 // --- determinism -------------------------------------------------------------
@@ -82,12 +88,20 @@ check("positive edge closes the gap", s1.values.hi < 80 && s1.values.lo > 30,
   JSON.stringify(s1.values));
 const p2 = pair(-1, 0.2);
 let s2 = createState(p2);
-for (let i = 0; i < 50; i += 1) s2 = tick(p2, s2, { rng: rng0 });
+for (let i = 0; i < 20; i += 1) s2 = tick(p2, s2, { rng: rng0 });
 check(
-  "negative edge drives the pair to a zero-sum split",
-  Math.abs(s2.values.hi + s2.values.lo - 100) < 1,
-  `sum=${(s2.values.hi + s2.values.lo).toFixed(2)}`,
+  "negative edge widens the gap",
+  s2.values.hi > 80 && s2.values.lo < 30,
+  JSON.stringify(s2.values),
 );
+
+// a pinned source keeps its value; the other end takes the whole move
+const p3 = pair(1, 0.2);
+p3.nodes[0].pinned = true;
+let s3pin = createState(p3);
+for (let i = 0; i < 20; i += 1) s3pin = tick(p3, s3pin, { rng: rng0 });
+check("pinned node holds its value", Math.abs(s3pin.values.hi - 80) < 1e-9, String(s3pin.values.hi));
+check("pinned node's neighbour still moves", s3pin.values.lo > 31, String(s3pin.values.lo));
 
 // --- clamp, events, narrative pressure --------------------------------------
 const one = {
@@ -131,6 +145,50 @@ let sNo = createState(skyrim);
 sNo = tick(skyrim, sNo, { rng: rngB });
 check("an event moves its node", sEv.values.belethors - sNo.values.belethors > 20,
   String(sEv.values.belethors - sNo.values.belethors));
+
+// --- narratives: a noise ramp and a kind-wide pressure -----------------------
+function churn(days, extras) {
+  const rng = mulberry32(11);
+  let st = createState(skyrim);
+  const hist = [];
+  for (let i = 0; i < days; i += 1) {
+    hist.push(st.values);
+    st = tick(skyrim, st, { rng, ...extras });
+  }
+  let tot = 0;
+  let c = 0;
+  for (let i = hist.length - 30; i < hist.length; i += 1) {
+    for (const n of skyrim.nodes) {
+      tot += Math.abs(hist[i][n.id] - hist[i - 1][n.id]);
+      c += 1;
+    }
+  }
+  return tot / c;
+}
+const db = narratives.find((x) => x.id === "dark_brotherhood_destroyed");
+const tg = narratives.find((x) => x.id === "thieves_guild_restored");
+const c0 = churn(240, {});
+const cDB = churn(240, { narratives: [db] });
+check("destroying the Dark Brotherhood raises the noise", cDB > c0 * 1.5,
+  `base=${c0.toFixed(2)} db=${cDB.toFixed(2)}`);
+
+function banditMean(days, extras) {
+  const rng = mulberry32(11);
+  let st = createState(skyrim);
+  for (let i = 0; i < days; i += 1) st = tick(skyrim, st, { rng, ...extras });
+  const b = skyrim.nodes.filter((n) => n.kind === "bandit").map((n) => st.values[n.id]);
+  return b.reduce((x, y) => x + y, 0) / b.length;
+}
+const b0 = banditMean(300, {});
+const bTG = banditMean(300, { narratives: [tg] });
+check("a restored Thieves Guild presses bandits down", bTG < b0 - 3,
+  `base=${b0.toFixed(1)} tg=${bTG.toFixed(1)}`);
+
+let sN = createState(skyrim);
+const rngN = mulberry32(5);
+for (let i = 0; i < 10; i += 1) sN = tick(skyrim, sN, { rng: rngN, narratives: [db] });
+check("narrative clock counts active ticks", sN.narrativeDays.dark_brotherhood_destroyed === 10,
+  JSON.stringify(sN.narrativeDays));
 
 console.log(`\n${failed === 0 ? "PASS" : "FAIL"} — ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);
