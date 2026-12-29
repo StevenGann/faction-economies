@@ -1,16 +1,17 @@
 # Developing Faction Economies
 
 Start with the [local setup and silver shortage experiment](../README.md#run-locally).
-The model runs without the browser. This makes it possible to test changes to
-Skyrim's economy and compare a native implementation against the same inputs.
+The browser and Node load the same WebAssembly module. Native hosts link the
+same C++ simulation as a static library.
 
 ## Where changes belong
 
 | Files | Responsibility |
 |---|---|
 | [types.ts](../src/core/types.ts) | Data contracts for the graph, events, narrative pressures and daily state |
-| [engine.ts](../src/core/engine.ts) | State creation, daily tick, seasonal targets and tier lookup |
-| [rng.ts](../src/core/rng.ts) | Seeded Mulberry32 stream and its resumable state |
+| [simulation.hpp](../cpp/simulation.hpp) and [simulation.cpp](../cpp/simulation.cpp) | Game-independent C++ API, daily tick, Mulberry32, seasonal targets, tiers and snapshots |
+| [web.cpp](../cpp/web.cpp) and [engine.ts](../src/core/engine.ts) | Emscripten bindings and typed JavaScript API |
+| [CMakeLists.txt](../CMakeLists.txt) | Native and WebAssembly targets and CTest registration |
 | [skyrim.ts](../src/data/skyrim.ts) | Role IDs, starting scores, weights, narrative definitions and defaults |
 | [calendar.ts](../src/data/calendar.ts) | Skyrim dates, seasons and repeating target adjustments |
 | [corridors.ts](../src/data/corridors.ts) | The seven routes, their actual stops and nearby stations for navigation |
@@ -22,40 +23,72 @@ Skyrim's economy and compare a native implementation against the same inputs.
 
 ## Run the model without a browser
 
-Save this example as `example.mjs` in the repository root and run
-`node example.mjs`. It applies the mine loss once and prints day 30.
+### Native C++
+
+Link the `faction_economies` CMake target from a host project using
+`add_subdirectory(path/to/faction-economies)`. Only the C++ standard library
+is required. The host supplies role IDs, arbitrary kind names, edges, tuning,
+repeating offsets and daily inputs. See [the isolated test](../tests/simulation.cpp)
+for a small world and [the replay reader](../tests/replay.cpp) for loading
+Skyrim's exported data. A host can use the public API directly.
+
+```cpp
+#include "simulation.hpp"
+
+void advance(economies::World world) {
+    economies::Simulation sim(world, 20261228);
+    economies::Inputs today;
+    today.events.push_back({"cidhna_mine", -20});
+    sim.tick(today);
+    auto save = sim.snapshot();
+    sim.tick();        // the event is not repeated
+    sim.restore(save); // resume at the end of day one
+    double score = sim.value("markarth");
+    const auto& tier = economies::tierOf(score);
+}
+```
+
+One instance owns one run. Pass events once and resupply active narrative
+definitions in a consistent order each day. Map game time, persistence and
+game-specific actions in the adapter. For example, a different game's calendar
+can supply a shorter cycle of offsets without modifying the tick.
+
+### Node and WebAssembly
+
+After `npm run build:wasm`, save this as `example.mjs` at the repository root
+and run `node example.mjs`.
 
 ```js
-import { createState, tick, tierOf } from "./src/core/engine.ts";
-import { mulberry32 } from "./src/core/rng.ts";
+import { Simulation, tierOf } from "./src/core/engine.ts";
 import { DEFAULT_SEED, skyrim } from "./src/data/skyrim.ts";
 import { dateLabel } from "./src/data/calendar.ts";
 
-const rng = mulberry32(DEFAULT_SEED);
-let state = createState(skyrim);
-for (let day = 1; day <= 30; day++) {
-  const events = day === 1 ? [{ node: "cidhna_mine", delta: -20 }] : [];
-  state = tick(skyrim, state, { rng, events });
+const sim = new Simulation(skyrim, DEFAULT_SEED);
+try {
+  let state = sim.tick({ events: [{ node: "cidhna_mine", delta: -20 }] });
+  while (state.day < 30) state = sim.tick({});
+  const { markarth, hold_reach } = state.values;
+  console.log(dateLabel(state.day), markarth, tierOf(markarth).key, hold_reach);
+} finally {
+  sim.delete();
 }
-const { markarth, hold_reach } = state.values;
-console.log(dateLabel(state.day), markarth, tierOf(markarth).key, hold_reach);
 ```
 
 Expect Markarth near 40.3283 (steady) and the Reach near 43.3283. For a
-control, start again with a fresh generator and empty events. Reusing the
-first run's generator would give the control different noise.
+control, call `sim.reset(DEFAULT_SEED)` before disposal and repeat without
+the event.
 
 ### State and inputs
 
-`createState(world)` initializes day zero. `tick(world, state, options)` returns
-a new state and advances the supplied RNG. Keep the returned state and reuse
-the generator for the next day.
+`new Simulation(world, seed)` copies the graph into WebAssembly. The JS
+`tick(options)` advances that instance and returns a plain snapshot. Use
+`snapshot()` to read without advancing, `restore(snapshot)` to resume and
+`reset(seed)` to restart. Call `delete()` when finished with a session.
 
 | Input | Lifetime and behavior |
 |---|---|
 | `WorldSpec` | Ordered node and edge definitions plus baseline noise and relaxation. Treat these as read-only during a run. |
-| `SimState` | Last completed day, values by role ID and cumulative active ticks by narrative ID. |
-| `rng` | Required function returning a value in [0, 1). For exact replay, save `rng.getState()` from Mulberry32 alongside the state. |
+| `SimState` | Last completed day, values by role ID, cumulative active ticks by narrative ID and unsigned Mulberry32 `rngState`. |
 | `events` | One-time point changes. Supply each on its destination day only. |
 | `pressures` | Direct, node-specific caps and floors for the current tick. |
 | `narratives` | Active definitions for this tick. The engine expands their kind-based effects in world order. Inactive counters pause. |
@@ -107,17 +140,23 @@ station assignment only affects navigation.
 
 | Command | Expected outcome |
 |---|---|
-| `npm run smoke` | [Headless checks](../scripts/smoke.mjs) cover graph integrity, map positions, replay, directional influence, calendars, narrative effects and recovery. |
+| `npm run build:wasm` | Emscripten builds the ES module and Wasm binary in `build/wasm/`. The web and headless commands rebuild these incrementally. |
+| `npm run smoke` | [Headless Wasm checks](../scripts/smoke.mjs) cover graph integrity, map positions, replay, directional influence, calendars, narrative effects and recovery. |
 | `npm run export:model` | Rebuilds the [reference bundle](skse-port.md#reference-bundle) and verifies serialized replays. |
-| `npm run build` | TypeScript checks the application and Vite writes the production site to `dist/`. |
+| `npm test` | Runs both headless commands and compares all exported checkpoints to [pre-port results](../tests/reference.mjs). |
+| `npm run build` | Compiles Wasm, checks TypeScript and writes the production site to `dist/`. |
 | `npm run preview` | Serves the last production build locally. |
+| `npm run test:browser` | Starts a preview of the last build and checks Wasm loading, shocks, time controls, map changes and reset in Chromium. Install the browser once with `npx playwright-core install --only-shell chromium`. |
 
-For browser changes, try both map styles at desktop and phone widths.
-Select a business, follow a connection in both directions, toggle local
-detail, inspect a line, step across winter, switch maps and reset. Verify
-that the ledger and inspector show the same score throughout.
+The [reference hashes](../tests/reference.mjs) cover each scenario's entire
+checkpoint array, including dates, scores and RNG states. For intentional
+tuning changes, compare exports before and after the change, review the
+balance impact and update the affected hashes using the test's reported
+actual values. Run the [native replay](skse-port.md#native-replay) too.
 
-The [Pages workflow](../.github/workflows/deploy.yml) runs on pushes to
-`main` and manual dispatch. It builds with Node 22, runs the checks and
-publishes only `dist/`. The [Vite base path](../vite.config.ts) is
-`/faction-economies/`. The reference bundle stays outside the site.
+The [Pages workflow](../.github/workflows/deploy.yml) tests pull requests to
+`main`, pushes to `main` and manual runs. Pushes to `main` and manual runs
+publish only `dist/` after all checks pass. Select GitHub Actions as the
+repository's Pages source. Vite resolves the generated loader's Wasm URL
+under the [configured base](../vite.config.ts) `/faction-economies/`. The
+native executable, SDK, tests and reference data stay outside the site.

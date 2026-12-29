@@ -71,7 +71,7 @@ the Imperial garrison without resurrecting Ondolemar.
 
 ## Money, supplies and trade
 
-The [engine](../src/core/engine.ts) uses a positive edge to narrow a gap. For a pinned
+The [engine](../cpp/simulation.cpp) uses a positive edge to narrow a gap. For a pinned
 source at 62 and a recipient at 68, that *lowers* the recipient. At the initial values,
 the two external edges to Solitude contribute −0.072 points together before any noise.
 Increasing the pinned value moves the reversal point. It still leaves the wrong behavior

@@ -1,6 +1,5 @@
-import { tick, createState, tierOf, TIERS, clamp, restingTarget } from "../src/core/engine.ts";
+import { Simulation, tierOf, TIERS, clamp, restingTarget } from "../src/core/engine.ts";
 import { calendarDate, dateLabel, nextSeason, yearLength, harvest, alchemy, general } from "../src/data/calendar.ts";
-import { mulberry32 } from "../src/core/rng.ts";
 import { DEFAULT_SEED, skyrim, mapGraph, narratives } from "../src/data/skyrim.ts";
 import { corridors, stations, stationAssignments } from "../src/data/corridors.ts";
 import { wide, narrow } from "../src/data/metro-layout.ts";
@@ -20,7 +19,8 @@ const ids = new Set(skyrim.nodes.map((n) => n.id));
 check("node ids are unique", ids.size === skyrim.nodes.length);
 const mappedIds = new Set(mapGraph.nodes.map((n) => n.id));
 const routes = skyrim.nodes.filter((n) => n.kind === "route");
-const initial = createState(skyrim);
+const sim = new Simulation(skyrim, DEFAULT_SEED);
+const initial = sim.snapshot();
 check("each corridor has one distinct trade node", routes.length === corridors.length &&
   new Set(corridors.map((c) => c.id)).size === corridors.length &&
   corridors.every((c) => routes.some((n) => n.id === c.id && !n.pinned)));
@@ -98,9 +98,10 @@ check(
 
 // --- determinism -------------------------------------------------------------
 function run(world, days, seed, extras = {}) {
-  const rng = mulberry32(seed);
-  let state = createState(world);
-  for (let i = 0; i < days; i += 1) state = tick(world, state, { rng, ...extras });
+  const session = new Simulation(world, seed);
+  for (let i = 0; i < days; i++) session.tick(extras);
+  const state = session.snapshot();
+  session.delete();
   return state;
 }
 const a = run(skyrim, 120, 7);
@@ -108,30 +109,27 @@ const b = run(skyrim, 120, 7);
 check("same seed, same state", JSON.stringify(a.values) === JSON.stringify(b.values));
 const c = run(skyrim, 120, 8);
 check("different seed, different state", JSON.stringify(a.values) !== JSON.stringify(c.values));
-const stream = mulberry32(DEFAULT_SEED);
-check("Mulberry32 produces the reference 32-bit sequence",
-  [2689133266, 1737380206, 631434864, 1699680184, 1949613911].every((word) => stream() * 2 ** 32 === word));
-const firstHalf = mulberry32(7);
-let split = createState(skyrim);
-for (let i = 0; i < 60; i++) split = tick(skyrim, split, { rng: firstHalf });
-const saved = JSON.parse(JSON.stringify({ state: split, rngState: firstHalf.getState() }));
-const resumed = mulberry32(saved.rngState);
-split = saved.state;
-for (let i = 0; i < 60; i++) split = tick(skyrim, split, { rng: resumed });
-check("restoring state and RNG at day 60 reproduces day 120", JSON.stringify(split) === JSON.stringify(a));
+const saved = JSON.parse(JSON.stringify(run(skyrim, 60, 7)));
+sim.restore(saved);
+for (let i = 0; i < 60; i++) sim.tick({});
+check("restoring state and RNG at day 60 reproduces day 120", JSON.stringify(sim.snapshot()) === JSON.stringify(a));
+check("reset restores day zero and the seed", JSON.stringify(sim.reset(DEFAULT_SEED)) === JSON.stringify(initial));
 
 // --- the edge pass -----------------------------------------------------------
-const rng0 = () => 0.5;
+function quietTick(state, events = []) {
+  sim.restore(state);
+  return sim.tick({ noise: 0, events });
+}
 
 // The two stops share Central but have no other path as short as two trades.
-const normal = tick(skyrim, initial, { rng: rng0 });
-const bumperCrop = tick(skyrim, initial, { rng: rng0, events: [{ node: "pelagia_farm", delta: 20 }] });
+const normal = quietTick(initial);
+const bumperCrop = quietTick(initial, [{ node: "pelagia_farm", delta: 20 }]);
 check("a farm windfall reaches Central before Helgen",
   bumperCrop.values.route_central > normal.values.route_central &&
   bumperCrop.values.helgen === normal.values.helgen);
 check("Central passes the windfall on to Helgen the next day",
-  tick(skyrim, bumperCrop, { rng: rng0 }).values.helgen > tick(skyrim, normal, { rng: rng0 }).values.helgen);
-const disruption = tick(skyrim, initial, { rng: rng0, events: [{ node: "windhelm", delta: -20 }] });
+  quietTick(bumperCrop).values.helgen > quietTick(normal).values.helgen);
+const disruption = quietTick(initial, [{ node: "windhelm", delta: -20 }]);
 check("a disruption at Windhelm immediately affects Northern, Plains and Eastern",
   routes.every(({ id }) => ["route_northern", "route_plains", "route_eastern"].includes(id)
     ? disruption.values[id] < normal.values[id]
@@ -148,18 +146,16 @@ const pair = (sign, strength) => ({
   relax: 0,
 });
 const p1 = pair(1, 0.2);
-let s1 = createState(p1);
-s1 = tick(p1, s1, { rng: rng0 });
+const s1 = run(p1, 1, 0);
 check("positive edge closes the gap", s1.values.hi < 80 && s1.values.lo > 30,
   JSON.stringify(s1.values));
 const asymmetric = pair(1, 0.2);
 asymmetric.edges[0].reverseStrength = 0.05;
-const weighted = tick(asymmetric, createState(asymmetric), { rng: rng0 });
+const weighted = run(asymmetric, 1, 0);
 check("each direction uses its own rate on the same initial gap",
   weighted.values.hi === 77.5 && weighted.values.lo === 40);
 const p2 = pair(-1, 0.2);
-let s2 = createState(p2);
-for (let i = 0; i < 20; i += 1) s2 = tick(p2, s2, { rng: rng0 });
+const s2 = run(p2, 20, 0);
 check(
   "negative edge widens the gap",
   s2.values.hi > 80 && s2.values.lo < 30,
@@ -169,8 +165,7 @@ check(
 // a pinned source keeps its value; the other end takes the whole move
 const p3 = pair(1, 0.2);
 p3.nodes[0].pinned = true;
-let s3pin = createState(p3);
-for (let i = 0; i < 20; i += 1) s3pin = tick(p3, s3pin, { rng: rng0 });
+const s3pin = run(p3, 20, 0);
 check("pinned node holds its value", Math.abs(s3pin.values.hi - 80) < 1e-9, String(s3pin.values.hi));
 check("pinned node's neighbour still moves", s3pin.values.lo > 31, String(s3pin.values.lo));
 
@@ -182,10 +177,9 @@ const one = {
   noise: 0,
   relax: 0,
 };
-let s3 = tick(one, createState(one), { rng: rng0, events: [{ node: "x", delta: 20 }] });
+const s3 = run(one, 1, 0, { events: [{ node: "x", delta: 20 }] });
 check("clamped at 100", s3.values.x === 100, String(s3.values.x));
-const capped = tick(one, createState(one), {
-  rng: rng0,
+const capped = run(one, 1, 0, {
   pressures: [{ node: "x", mode: "cap", resting: 40, rate: 0.5 }],
 });
 check("cap pressure pulls down only when above resting", capped.values.x < 96 && capped.values.x > 40,
@@ -212,24 +206,29 @@ check("eleven farms including Goldenglow and both alchemists have specialist pro
     (n.id.endsWith("_farm") ? harvest : alchemists.includes(n.id) ? alchemy : general)));
 const farm = skyrim.nodes.find(n => n.id === "pelagia_farm");
 const solo = { ...one, nodes: [farm], relax: 0.1 };
-const beforeWinter = { ...createState(solo), day: 75 };
-const winterDay = tick(solo, beforeWinter, { rng: rng0 });
+const seasons = new Simulation(solo, 0);
+const beforeWinter = { ...seasons.snapshot(), day: 75 };
+seasons.restore(beforeWinter);
+const winterDay = seasons.tick({});
 check("entering winter pulls a farm partway toward the new target",
   winterDay.values.pelagia_farm === farm.resting - 1.8 &&
   restingTarget(farm, 0) === restingTarget(farm, 365));
+seasons.restore(beforeWinter);
 check("zero seasonal strength preserves the original target and movement",
-  tick(solo, beforeWinter, { rng: rng0, seasonScale: 0 }).values.pelagia_farm === farm.resting);
+  seasons.tick({ seasonScale: 0 }).values.pelagia_farm === farm.resting);
 check("seasonal targets stay bounded and pinned economies stay fixed",
   restingTarget({ ...farm, resting: 98 }, 0, 2) === 100 &&
   restingTarget({ ...farm, resting: 3 }, 76, 2) === 0 &&
-  tick(skyrim, { ...createState(skyrim), day: 75 }, { rng: rng0 }).values.thalmor === 62);
+  quietTick({ ...initial, day: 75 }).values.thalmor === 62);
+
+seasons.delete();
 
 // Check actual outcomes over one playthrough with trade on and noise off.
 const seasonal = { Spring: [], Summer: [], Autumn: [], Winter: [] };
-let year = createState(skyrim);
+let year = sim.reset(DEFAULT_SEED);
 const undisturbed = [year.values];
 for (let day = 1; day <= yearLength; day++) {
-  year = tick(skyrim, year, { rng: rng0, noise: 0 });
+  year = sim.tick({ noise: 0 });
   undisturbed.push(year.values);
   seasonal[calendarDate(day).season].push(year.values);
 }
@@ -249,8 +248,8 @@ check("other economies do better in the warm months",
 
 // --- compare an identical one-time shock against the undisturbed year ---------
 function impact(node, delta, day) {
-  let state = tick(skyrim, initial, { rng: rng0, events: [{ node, delta }] });
-  while (state.day < day) state = tick(skyrim, state, { rng: rng0 });
+  let state = quietTick(initial, [{ node, delta }]);
+  while (state.day < day) state = sim.tick({ noise: 0 });
   return (id) => state.values[id] - undisturbed[day][id];
 }
 for (const [town, hold, primary, secondary] of [
@@ -312,23 +311,18 @@ check("tiers use exact scores and inclusive upper bounds", TIERS.slice(0, -1).ev
 check("clamp", clamp(-5) === 0 && clamp(150) === 100 && clamp(42) === 42);
 
 // --- an event leaves a mark ---------------------------------------------------
-const rngA = mulberry32(3);
-let sEv = createState(skyrim);
-sEv = tick(skyrim, sEv, { rng: rngA, events: [{ node: "belethors", delta: 25 }] });
-const rngB = mulberry32(3);
-let sNo = createState(skyrim);
-sNo = tick(skyrim, sNo, { rng: rngB });
+const sEv = run(skyrim, 1, 3, { events: [{ node: "belethors", delta: 25 }] });
+const sNo = run(skyrim, 1, 3);
 check("an event moves its node", sEv.values.belethors - sNo.values.belethors > 20,
   String(sEv.values.belethors - sNo.values.belethors));
 
 // --- narratives: a noise ramp and a kind-wide pressure -----------------------
 function churn(days, extras) {
-  const rng = mulberry32(11);
-  let st = createState(skyrim);
+  let st = sim.reset(11);
   const hist = [];
   for (let i = 0; i < days; i += 1) {
     hist.push(st.values);
-    st = tick(skyrim, st, { rng, ...extras });
+    st = sim.tick(extras);
   }
   let tot = 0;
   let c = 0;
@@ -348,9 +342,8 @@ check("destroying the Dark Brotherhood raises the noise", cDB > c0 * 1.5,
   `base=${c0.toFixed(2)} db=${cDB.toFixed(2)}`);
 
 function banditMean(days, extras) {
-  const rng = mulberry32(11);
-  let st = createState(skyrim);
-  for (let i = 0; i < days; i += 1) st = tick(skyrim, st, { rng, ...extras });
+  let st = sim.reset(11);
+  for (let i = 0; i < days; i += 1) st = sim.tick(extras);
   const b = skyrim.nodes.filter((n) => n.kind === "bandit").map((n) => st.values[n.id]);
   return b.reduce((x, y) => x + y, 0) / b.length;
 }
@@ -359,9 +352,8 @@ const bTG = banditMean(horizon, { narratives: [tg] });
 check("a restored Thieves Guild presses bandits down", bTG < b0 - 3,
   `base=${b0.toFixed(1)} tg=${bTG.toFixed(1)}`);
 
-let sN = createState(skyrim);
-const rngN = mulberry32(5);
-for (let i = 0; i < 10; i += 1) sN = tick(skyrim, sN, { rng: rngN, narratives: [db] });
+const sN = run(skyrim, 10, 5, { narratives: [db] });
+sim.delete();
 check("narrative clock counts active ticks", sN.narrativeDays.dark_brotherhood_destroyed === 10,
   JSON.stringify(sN.narrativeDays));
 

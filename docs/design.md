@@ -87,7 +87,7 @@ over the days in each season, including both portions of autumn.
 
 ## The tick
 
-Each tick advances one game day. The [engine](../src/core/engine.ts) applies
+Each tick advances one game day. The [engine](../cpp/simulation.cpp) applies
 these steps in order.
 
 1. Calculate extra noise from previously active days and advance narrative counters.
@@ -122,7 +122,7 @@ the graph also affect whether a score reaches a limit.
 
 ## Tiers
 
-The browser assigns tiers before rounding for display. For example, 24.01
+The simulation assigns tiers before rounding for display. For example, 24.01
 is struggling even if it appears as 24.0. Gameplay effects for these tiers
 remain open.
 

@@ -307,6 +307,16 @@
       </section>
     </dialog>
     <div id="notice" role="status" hidden></div>
-    <script type="module" src="/src/main.ts"></script>
+    <script type="module">
+      import "@fontsource/lora/latin-500.css";
+      import "/src/style.css";
+      import "/src/metro.css";
+      import("/src/main.ts").catch((error) => {
+        console.error(error);
+        const notice = document.getElementById("notice");
+        notice.textContent = "The simulation could not start. Reload the page in a browser with WebAssembly support.";
+        notice.hidden = false;
+      });
+    </script>
   </body>
 </html>

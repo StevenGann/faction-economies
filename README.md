@@ -8,26 +8,45 @@ from 0 to 100**. A day of player activity, quest effects, seasonal
 demand and random variation changes those scores. Trade spreads the effect
 through the network.
 
-This repository contains the **TypeScript reference simulation and browser
-prototype**. It runs independently of Skyrim. The planned SKSE plugin would
-connect the model to game time, quests, merchants and saves. There is no
-installable plugin or in-game effect yet.
+The [C++17 library](cpp/simulation.hpp) runs the simulation. GitHub Actions
+compiles it to WebAssembly for the interactive demo. The browser supplies the
+Skyrim graph, calendar and controls, then displays the results of each C++
+tick. Native hosts can link the same library without a browser or game SDK.
+An SKSE adapter for game time, quests, merchants and saves is still planned.
+There is no installable plugin or in-game effect yet.
 
 ## Run locally
 
-Use Node.js 22.18 or later on the 22.x line, or Node.js 24 or newer, with npm.
-The headless tools import TypeScript files directly. Run these commands from the
-repository root.
+For the **native library and tests**, use CMake 3.20+ and a C++17 compiler.
 
 ```sh
+cmake -S . -B build/native -DCMAKE_BUILD_TYPE=Release
+cmake --build build/native --config Release
+ctest --test-dir build/native -C Release --output-on-failure
+```
+
+For the **interactive demo and Node tools**, use CMake, a build tool such as
+Make or Ninja, Python 3, Node.js 22.18+ on the 22.x line or 24+, and npm.
+Install the [Emscripten SDK](https://github.com/emscripten-core/emsdk) once.
+These Bash commands use the same version as CI and start from the repository root.
+
+```sh
+git clone --depth 1 --branch 4.0.15 https://github.com/emscripten-core/emsdk.git build/emsdk
+build/emsdk/emsdk install 4.0.15
+build/emsdk/emsdk activate 4.0.15
+source build/emsdk/emsdk_env.sh
 npm ci
-npm run smoke
+npm test
 npm run dev
 ```
 
-Open the local address Vite prints, including `/faction-economies/`.
-`npm run build` type-checks the code and builds the site in `dist/`.
-`npm run preview` serves that build locally.
+Source `build/emsdk/emsdk_env.sh` again in each new shell. Open the address
+Vite prints, including `/faction-economies/`. Restart `npm run dev` after C++
+edits to recompile. TypeScript changes use Vite's normal live reload.
+`npm run build` compiles WebAssembly, type-checks the app and bundles the site
+in `dist/`. Use `npm run preview` to serve it locally. See the
+[verification guide](docs/development.md#verification-and-deployment) for
+native replay and browser tests.
 
 ## Try a silver shortage
 

@@ -1,10 +1,6 @@
-﻿import "@fontsource/lora/latin-500.css";
-import "./style.css";
-import "./metro.css";
-import { tick, createState, restingTarget, tierOf } from "./core/engine.ts";
+﻿import { Simulation, restingTarget, tierOf } from "./core/engine.ts";
 import { alchemy, calendarDate, dateLabel, general, harvest, months, nextSeason } from "./data/calendar.ts";
 import type { EventSpec, NodeSpec } from "./core/types.ts";
-import { mulberry32 } from "./core/rng.ts";
 import { skyrim as world, mapGraph, narratives, DEFAULT_SEED } from "./data/skyrim.ts";
 import { $, emblem, icon, neighbors, node, region, title, tone } from "./ui.ts";
 import { createMap } from "./atlas.ts";
@@ -12,8 +8,8 @@ import { createMap } from "./atlas.ts";
 const active = new Set<string>();
 const history: Record<string, number[]> = {};
 const records: string[] = [];
-let rng = mulberry32(DEFAULT_SEED);
-let state = createState(world);
+const simulation = new Simulation(world, DEFAULT_SEED);
+let state = simulation.snapshot();
 let selected = "whiterun";
 let timer: number | undefined;
 let noticeTimer: number;
@@ -45,14 +41,13 @@ function notify(message: string) {
 
 function step(days: number, events: EventSpec[] = []) {
   const options = {
-    rng,
     narratives: narratives.filter((n) => active.has(n.id)),
     noise: input("noise").valueAsNumber,
     relaxScale: input("relax").valueAsNumber,
     seasonScale: input("season-scale").valueAsNumber,
   };
   for (let i = 0; i < days; i++) {
-    state = tick(world, state, { ...options, events: i === 0 ? events : [] });
+    state = simulation.tick({ ...options, events: i === 0 ? events : [] });
     for (const n of mapGraph.nodes) history[n.id].push(state.values[n.id]);
   }
   refresh();
@@ -68,8 +63,7 @@ function play(run: boolean) {
 
 function reset() {
   play(false);
-  rng = mulberry32(DEFAULT_SEED);
-  state = createState(world);
+  state = simulation.reset(DEFAULT_SEED);
   active.clear();
   records.length = 0;
   $("active").hidden = $("notice").hidden = true;

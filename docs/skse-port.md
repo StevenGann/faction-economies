@@ -1,31 +1,37 @@
 # Porting the simulation to SKSE
 
-The TypeScript engine is the reference implementation. This guide separates
-its existing behavior from the proposed Skyrim integration. The repository
-currently ships a browser prototype and a headless reference exporter.
+The [C++17 core](../cpp/simulation.hpp) builds as a native library and as
+WebAssembly for the browser and headless tools. The core has no Skyrim, SKSE
+or browser dependencies. A future SKSE adapter can link `faction_economies`
+and supply world data and daily inputs through the [native API](development.md#native-c).
+The first in-game milestone is read-only reporting of day, role ID, score
+and tier. Add world changes after timekeeping and save restoration work.
 
-## First milestone
+## Native replay
 
-Run the same 365-day scenarios in a standalone C++ test executable. Keep
-Skyrim types out of the daily tick so a developer can reproduce a discrepancy
-without loading the game. Once all scores match, connect a read-only SKSE
-adapter that reports the current day, node ID, score and tier. Add changes
-to the game world after timekeeping and save restoration are reliable.
-
-## Reference bundle
-
-Run these from the repository root after [setup](../README.md#run-locally).
+After [setup](../README.md#run-locally), run the following from the repository root.
 
 ```sh
-npm run smoke
-npm run export:model
+npm test
+cmake -S . -B build/native -DCMAKE_BUILD_TYPE=Release -DECONOMIES_REPLAY=ON
+cmake --build build/native --config Release
+ctest --test-dir build/native -C Release --output-on-failure
 ```
+
+The optional [native reader](../tests/replay.cpp) uses nlohmann/json, fetched by
+CMake for this test only. It loads the Wasm export, replays all three scenarios
+and compares uninterrupted and restored runs at every checkpoint. Run the
+`replay` executable directly with another format-1 file to compare against
+a saved revision. Configure with `-DECONOMIES_REPLAY=OFF` to run just the
+standalone library tests without an export.
+
+## Reference bundle
 
 [The exporter](../scripts/export-model.mjs) writes
 `artifacts/skyrim-reference.json`. It uses no timestamps, rebuilds the world
 from serialized JSON and verifies every checkpoint by resuming from the
 preceding one. Regenerating replaces the local file. Retain a copy alongside
-the source revision used to start a native port. The file is excluded from
+the source revision used to produce it. The file is excluded from
 Git and the Pages deployment.
 
 ### Format 1
@@ -85,7 +91,7 @@ values at full precision for the actual comparison.
 
 ## Daily tick contract
 
-Follow [engine.ts](../src/core/engine.ts). Use binary64 for scores, targets,
+See [simulation.cpp](../cpp/simulation.cpp). Use binary64 for scores, targets,
 rates and accumulated deltas. Keep one working array and a separate array
 of edge deltas. Clear the deltas before every edge pass.
 
@@ -118,22 +124,10 @@ of edge deltas. Clear the deltas before every edge pass.
 ### Random stream
 
 The current graph consumes 95 draws per day. Draw once per unpinned node
-in array order, including the routes. [Mulberry32](../src/core/rng.ts)
+in array order, including the routes. [Mulberry32](../cpp/simulation.cpp)
 updates its persistent unsigned state before mixing a temporary value.
-In the following translation, all additions and multiplications wrap
-modulo 2³² and right shifts are logical.
-
-```cpp
-#include <cstdint>
-
-double nextDraw(std::uint32_t& state) {
-    state += 0x6d2b79f5u;
-    std::uint32_t t = state;
-    t = (t ^ (t >> 15)) * (t | 1u);
-    t ^= t + (t ^ (t >> 7)) * (t | 61u);
-    return static_cast<double>(t ^ (t >> 14)) / 4294967296.0;
-}
-```
+All additions and multiplications wrap modulo 2³² and right shifts are
+logical. `Simulation::snapshot()` includes this state as `rngState`.
 
 With the default seed the first three output words before division are
 2689133266, 1737380206 and 631434864. Save the mutated `state` variable.

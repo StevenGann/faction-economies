@@ -81,9 +81,8 @@ export interface EventSpec {
 
 export interface SimState {
   day: number;
+  rngState: number;
   values: Record<string, number>;
   /** Ticks each narrative has been active, keyed by narrative id. */
   narrativeDays: Record<string, number>;
 }
-
-export type RNG = () => number;

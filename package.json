@@ -10,9 +10,17 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "smoke": "node scripts/smoke.mjs",
-    "export:model": "node scripts/export-model.mjs"
+    "export:model": "node scripts/export-model.mjs",
+    "build:wasm": "emcmake cmake -S . -B build/wasm -DCMAKE_BUILD_TYPE=Release && cmake --build build/wasm --config Release",
+    "predev": "npm run build:wasm",
+    "prebuild": "npm run build:wasm",
+    "presmoke": "npm run build:wasm",
+    "preexport:model": "npm run build:wasm",
+    "test": "npm run smoke && npm run export:model && node tests/reference.mjs",
+    "test:browser": "node tests/browser.mjs"
   },
   "devDependencies": {
+    "playwright-core": "^1.66.1",
     "typescript": "^7.1.2",
     "vite": "^8.4.6"
   },

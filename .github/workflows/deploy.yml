@@ -1,17 +1,18 @@
-name: Deploy to GitHub Pages
+name: Build and deploy to GitHub Pages
 
 on:
   push:
+    branches: [main]
+  pull_request:
     branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
+  pages: read
 
 concurrency:
-  group: pages
+  group: pages-${{ github.event.pull_request.number || 'production' }}
   cancel-in-progress: true
 
 jobs:
@@ -24,16 +25,41 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run smoke
-      - run: npm run export:model
-      - run: npm run build
+      - uses: actions/checkout@v4
+        with:
+          repository: emscripten-core/emsdk
+          ref: 389a68bc35dcff7ebae4614e1615099dafda00d1 # 4.0.15
+          path: build/emsdk
+          persist-credentials: false
+      - name: Compile and test WebAssembly, then bundle the demo
+        run: |
+          build/emsdk/emsdk install 4.0.15
+          build/emsdk/emsdk activate 4.0.15
+          source build/emsdk/emsdk_env.sh
+          npm test
+          npm run build
+      - name: Replay the WebAssembly checkpoints in native C++
+        run: |
+          cmake -S . -B build/native -DCMAKE_BUILD_TYPE=Release -DECONOMIES_REPLAY=ON
+          cmake --build build/native --parallel
+          ctest --test-dir build/native --output-on-failure
+      - name: Exercise the production site in Chromium
+        run: |
+          npx playwright-core install --only-shell chromium
+          npm run test:browser
       - uses: actions/configure-pages@v5
+        if: github.event_name != 'pull_request'
       - uses: actions/upload-pages-artifact@v3
+        if: github.event_name != 'pull_request'
         with:
           path: dist
   deploy:
+    if: github.event_name != 'pull_request'
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

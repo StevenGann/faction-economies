@@ -1,8 +1,7 @@
-// Portable inputs and expected outputs for a second implementation of the daily tick.
+// Portable inputs and WebAssembly checkpoints for the native replay test.
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
-import { createState, tick, TIERS } from "../src/core/engine.ts";
-import { mulberry32 } from "../src/core/rng.ts";
+import { Simulation, TIERS } from "../src/core/engine.ts";
 import { alchemy, calendarDate, general, harvest, months, weekdays, yearLength } from "../src/data/calendar.ts";
 import { corridors } from "../src/data/corridors.ts";
 import { DEFAULT_SEED, narratives, skyrim } from "../src/data/skyrim.ts";
@@ -37,11 +36,11 @@ const scenarios = [
   },
 ];
 
-function advance(world, stories, scenario, state, rng, until) {
+function advance(sim, stories, scenario, until) {
+  let state = sim.snapshot();
   while (state.day < until) {
     const day = state.day + 1;
-    state = tick(world, state, {
-      rng,
+    state = sim.tick({
       events: scenario.events.filter((e) => e.day === day),
       narratives: stories.filter((story) => scenario.windows.some(
         (w) => w.id === story.id && w.from <= day && day <= w.through,
@@ -52,12 +51,21 @@ function advance(world, stories, scenario, state, rng, until) {
 }
 
 function checkpoints(scenario) {
-  const rng = mulberry32(DEFAULT_SEED);
-  let state = createState(skyrim);
-  return [0, 1, 2, 7, 30, 75, 76, 90, 137, 168, 257, 349, yearLength].map((day) => {
-    state = advance(skyrim, narratives, scenario, state, rng, day);
-    return { state, rngState: rng.getState(), date: calendarDate(day) };
+  const sim = new Simulation(skyrim, DEFAULT_SEED);
+  const result = [0, 1, 2, 7, 30, 75, 76, 90, 137, 168, 257, 349, yearLength].map((day) => {
+    const { rngState, values, narrativeDays } = advance(sim, narratives, scenario, day);
+    // Format 1 stores the generator separately and scores in graph order.
+    const state = {
+      day,
+      values: Object.fromEntries(nodes.map(({ id }) => [id, values[id]])),
+      narrativeDays: Object.fromEntries(narratives
+        .filter(({ id }) => Object.hasOwn(narrativeDays, id))
+        .map(({ id }) => [id, narrativeDays[id]])),
+    };
+    return { state, rngState, date: calendarDate(day) };
   });
+  sim.delete();
+  return result;
 }
 
 const json = JSON.stringify({
@@ -85,14 +93,14 @@ assert.deepEqual(world, skyrim);
 for (const scenario of bundle.scenarios) {
   for (const e of scenario.events) assert(world.nodes.some((n) => n.id === e.node), e.node);
   for (const w of scenario.windows) assert(bundle.narratives.some((n) => n.id === w.id), w.id);
-  let saved = { state: createState(world), rngState: bundle.seed };
+  const sim = new Simulation(world, bundle.seed);
   for (const expected of scenario.checkpoints) {
-    const rng = mulberry32(saved.rngState);
-    const state = advance(world, bundle.narratives, scenario, saved.state, rng, expected.state.day);
-    assert.deepEqual(state, expected.state);
-    assert.equal(rng.getState(), expected.rngState);
-    saved = expected;
+    const state = advance(sim, bundle.narratives, scenario, expected.state.day);
+    const saved = { ...expected.state, rngState: expected.rngState };
+    assert.deepEqual(state, saved);
+    sim.restore(saved);
   }
+  sim.delete();
 }
 
 const directory = new URL("../artifacts/", import.meta.url);

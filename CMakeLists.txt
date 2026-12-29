@@ -1,0 +1,40 @@
+cmake_minimum_required(VERSION 3.20...3.25)
+project(faction_economies LANGUAGES CXX)
+
+add_library(faction_economies STATIC cpp/simulation.cpp)
+target_include_directories(faction_economies PUBLIC cpp)
+target_compile_features(faction_economies PUBLIC cxx_std_17)
+# Match WebAssembly's separate binary64 multiply/add operations.
+if(MSVC)
+    target_compile_options(faction_economies PRIVATE /fp:strict)
+else()
+    target_compile_options(faction_economies PRIVATE -ffp-contract=off)
+endif()
+
+if(EMSCRIPTEN)
+    add_executable(economies cpp/web.cpp)
+    target_link_libraries(economies PRIVATE faction_economies embind)
+    target_compile_options(faction_economies PUBLIC -fwasm-exceptions)
+    target_link_options(economies PRIVATE -fwasm-exceptions -sMODULARIZE -sENVIRONMENT=web,node
+        -sALLOW_MEMORY_GROWTH -sFILESYSTEM=0)
+    set_target_properties(economies PROPERTIES SUFFIX ".mjs")
+elseif(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
+    include(CTest)
+    if(BUILD_TESTING)
+        add_executable(simulation_test tests/simulation.cpp)
+        target_link_libraries(simulation_test PRIVATE faction_economies)
+        add_test(NAME simulation COMMAND simulation_test)
+
+        option(ECONOMIES_REPLAY "Test against the exported Skyrim bundle" OFF)
+        if(ECONOMIES_REPLAY)
+            include(FetchContent)
+            FetchContent_Declare(json
+                URL https://github.com/nlohmann/json/releases/download/v3.12.0/json.tar.xz
+                URL_HASH SHA256=42f6e95cad6ec532fd372391373363b62a14af6d771056dbfc86160e6dfff7aa)
+            FetchContent_MakeAvailable(json)
+            add_executable(replay tests/replay.cpp)
+            target_link_libraries(replay PRIVATE faction_economies nlohmann_json::nlohmann_json)
+            add_test(NAME skyrim COMMAND replay "${PROJECT_SOURCE_DIR}/artifacts/skyrim-reference.json")
+        endif()
+    endif()
+endif()

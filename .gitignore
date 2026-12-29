@@ -3,3 +3,4 @@ dist/
 /artifacts/skyrim-reference.json
 .DS_Store
 *.local
+/build/
