@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="http://qconsulting.ca/fo3/ModConfig5.0.xsd">
+  <moduleName>Faction Economies (Steam 1.7.104, SKSE64 2.3.1)</moduleName>
+  <requiredInstallFiles>
+    <folder source="Data\SKSE\Plugins" destination="SKSE\Plugins" />
+  </requiredInstallFiles>
+</config>

@@ -22,8 +22,11 @@ jobs:
       - run: cmake --build build/skse --config Release --parallel
       - run: ctest --test-dir build/skse -C Release --output-on-failure
       - run: cmake --install build/skse --config Release --prefix build/package
+      - name: Check FOMOD metadata and installation paths
+        run: python tests/fomod.py build/package
+      # GitHub wraps this directory in the downloadable ZIP. Keep fomod/ at its root.
       - uses: actions/upload-artifact@v4
         with:
-          name: FactionEconomies-diagnostic-1.7.104
+          name: FactionEconomies-FOMOD-Skyrim-1.7.104
           path: build/package/
           if-no-files-found: error

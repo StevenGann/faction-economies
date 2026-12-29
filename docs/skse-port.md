@@ -1,12 +1,43 @@
-# Porting the simulation to SKSE
+# Faction Economies Core and Skyrim integration
 
-The [C++17 core](../cpp/simulation.hpp) builds as a native library and as
-WebAssembly for the browser and headless tools. The core has no Skyrim, SKSE
-or browser dependencies. The [diagnostic plugin](../skse/README.md) links `faction_economies`
-and reports the day, role ID, score and tier. Its [session](../skse/session.cpp)
-can run under CTest without loading the game. The [DLL](../skse/plugin.cpp)
-owns the game clock, SKSE lifecycle and co-save callbacks. In-game validation
-is still pending.
+[**Faction Economies Core**](../skse/README.md) is the SKSE plugin. It links
+the portable [C++17 simulation library](../cpp/simulation.hpp), which also
+powers the web demo. The library has no Skyrim, SKSE or browser dependencies.
+The [Skyrim session](../skse/session.cpp) handles calendar alignment and
+save restoration. The [DLL](../skse/plugin.cpp) reads the game clock, handles
+SKSE callbacks and writes diagnostics. In-game validation is pending.
+
+## Component responsibilities
+
+Core owns one economy per playthrough. Keeping the calculation separate from
+its consequences lets a player change how Skyrim responds to prosperity
+without having to replace the simulation.
+
+| Component | Responsibility | Status |
+|---|---|---|
+| Faction Economies Core | Advance the economy, persist it in the SKSE co-save and report scores and tiers by role ID. | Experimental |
+| Gameplay plugins | Apply selected consequences, such as changes to merchant funds or inventory. Keep each feature independently selectable. | Planned |
+| Compatibility patches | Adapt a feature to another mod's records or behavior. Identify the supported mod versions and whether the patch replaces or supplements a plugin. | Planned |
+
+The current CSV is a diagnostic snapshot. A runtime interface for other
+plugins to read scores or submit activity is still a design decision. Stable
+role IDs such as `markarth` let integrations refer to the same economy even
+if a mod changes a shopkeeper or replaces a container.
+
+### Compatibility example
+
+Suppose an overhaul already decides how much gold merchants carry. Core can
+still simulate Markarth, and an unrelated plugin can still use its score.
+The player would omit the standard merchant plugin. A dedicated patch could
+then translate Markarth's prosperity into an input the overhaul understands.
+Only one component should adjust the same merchant's funds for that day.
+
+Keep gameplay plugins and patches in this repository and package them in
+the shared FOMOD as they become available. For each new option, document
+its dependencies, the records or behavior it affects, and what to leave
+unselected. Test Core alone, the feature with Core, and the patched setup
+with the supported third-party mod. Verify that omitting the feature leaves
+the underlying scores and unrelated features intact for identical inputs.
 
 ## Native replay
 
@@ -141,27 +172,39 @@ Further runtime support needs a matching clock binding and separate tests.
 The [SKSE64 plugin API](https://github.com/ianpatt/skse64/blob/master/skse64/PluginAPI.h)
 defines the messaging and serialization interfaces referenced below.
 
-| Boundary | Adapter responsibility |
-|---|---|
-| Game data | Resolve configured form bindings after `kMessage_DataLoaded`. Keep the mapping from plugin file and local form ID to economic role separate from the graph. Log missing bindings and leave the affected game output disabled. |
-| World lifetime | Clear per-save state on revert. Establish a fresh session for a new game. Stage loaded state until a successful `kMessage_PostLoadGame`. Discard a failed load's staged state. |
-| Clock | Track the last processed game date. Queue exactly one tick per crossed day, including waits, sleep and fast travel. Repeated observations of the same date do nothing. Load an earlier save by restoring its own clock and RNG. |
-| Inputs | Assign each transaction to its economic role and destination day once. Snapshot quest changes by day so fast-forwarding cannot apply a future quest result to earlier days. Keep the point conversion configurable. |
-| Outputs | Begin with diagnostic scores and tiers. Apply later merchant or population changes on the game thread, idempotently. Exclude changes made by the mod from player transaction inputs. |
-| Persistence | Use the SKSE serialization save, load and revert callbacks with versioned records. If a record contains saved runtime form IDs, use the serialization interface's form resolution support when loading. |
+### Current Core behavior
 
-For a mid-playthrough installation, establish the current game date as
-the first observed date. Preserve its calendar phase separately from the
-count of simulated days. Avoid fabricating a history of trades or quests.
-For the reference scenarios the phase offset is always zero.
+- **World lifetime.** A new game starts fresh. Core clears the session on
+  revert, stages a co-save record during loading and activates it only after
+  a successful load. A failed load discards staged state.
+- **Clock.** Core advances once per crossed date, including waits, sleep and
+  fast travel. A first installation starts on the observed date at simulation
+  day zero, preserving seasonal phase. Reference runs start with phase zero.
+- **Outputs.** Core reports each role's score and tier in
+  `FactionEconomies.csv`. The gameplay consequences below are planned.
+
+### Future integrations
+
+- **Game data.** Keep mappings from plugin file and local form ID to economic
+  role with the feature or patch that needs them. Resolve forms after
+  `kMessage_DataLoaded`. A missing binding should disable only that output.
+- **Inputs.** Assign each transaction to its role and destination day once.
+  Snapshot quest changes by day so fast-forwarding cannot apply a later
+  outcome early. Exclude changes generated by gameplay plugins from player
+  transactions.
+- **Effects.** Apply each selected feature's changes on the game thread.
+  Repeated observations of the same state should leave the same result.
+  Document who controls each effect when a patch is active.
 
 ### Save data and migration
 
-Record the schema and model revision, processed game date, elapsed simulation
-day, calendar phase, scores keyed by node ID, RNG state, active narrative
-IDs, cumulative narrative counters, settings and pending dated inputs.
-The exported checkpoints rely on an external schedule. A real save needs
-the active flags and pending inputs as well.
+Core's [versioned record](../skse/README.md#runtime-boundary) stores the
+model revision, origin date, elapsed simulation days, scores keyed by role
+ID, RNG state and narrative counters. The origin and elapsed days determine
+the last processed date and seasonal phase. When support for dated inputs
+and configurable scenarios arrives, the save will also need active narrative
+IDs, settings and pending inputs. The reference checkpoints use an external
+schedule.
 
 Validate an entire record before replacing live state. On a compatible graph
 update, retain scores by ID, initialize new roles from their authored values

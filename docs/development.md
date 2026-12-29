@@ -2,7 +2,9 @@
 
 Start with the [local setup and silver shortage experiment](../README.md#run-locally).
 The browser and Node load the same WebAssembly module. Native hosts link the
-same C++ simulation as a static library.
+same C++ simulation as a static library. [Faction Economies Core](../skse/README.md)
+is the Skyrim host. See [component responsibilities](skse-port.md#component-responsibilities)
+when deciding where to add a gameplay effect or compatibility patch.
 
 ## Where changes belong
 
@@ -12,6 +14,9 @@ same C++ simulation as a static library.
 | [simulation.hpp](../cpp/simulation.hpp) and [simulation.cpp](../cpp/simulation.cpp) | Game-independent C++ API, daily tick, Mulberry32, seasonal targets, tiers and snapshots |
 | [web.cpp](../cpp/web.cpp) and [engine.ts](../src/core/engine.ts) | Emscripten bindings and typed JavaScript API |
 | [CMakeLists.txt](../CMakeLists.txt) | Native and WebAssembly targets and CTest registration |
+| [plugin.cpp](../skse/plugin.cpp) and [session.cpp](../skse/session.cpp) | Faction Economies Core, including the clock, SKSE callbacks, co-save and diagnostics |
+| [skyrim-model.mjs](../scripts/skyrim-model.mjs) and [export-skse.mjs](../scripts/export-skse.mjs) | Shared world inputs and the model packaged with Core |
+| [skse/CMakeLists.txt](../skse/CMakeLists.txt) and [ModuleConfig.xml](../skse/fomod/ModuleConfig.xml) | Windows build, archive contents and FOMOD installation paths |
 | [skyrim.ts](../src/data/skyrim.ts) | Role IDs, starting scores, weights, narrative definitions and defaults |
 | [calendar.ts](../src/data/calendar.ts) | Skyrim dates, seasons and repeating target adjustments |
 | [corridors.ts](../src/data/corridors.ts) | The seven routes, their actual stops and nearby stations for navigation |
@@ -153,6 +158,17 @@ checkpoint array, including dates, scores and RNG states. For intentional
 tuning changes, compare exports before and after the change, review the
 balance impact and update the affected hashes using the test's reported
 actual values. Run the [native replay](skse-port.md#native-replay) too.
+
+The [Windows workflow](../.github/workflows/skse.yml) builds Faction Economies
+Core and runs the [Skyrim session tests](../tests/skyrim.cpp). It stages the
+DLL, model and installer metadata in `build/package/`. GitHub packages that
+directory as a single ZIP with `fomod/` and `Data/` at the root. See the
+[Core build guide](../skse/README.md#build) for local commands.
+
+The [installer check](../tests/fomod.py) currently expects just the two
+required Core files under `SKSE/Plugins/`. When adding optional plugins and
+patches, keep Core installable on its own. Extend the check to exercise the
+new selections and verify that unselected files stay out of the installation.
 
 The [Pages workflow](../.github/workflows/deploy.yml) tests pull requests to
 `main`, pushes to `main` and manual runs. Pushes to `main` and manual runs

@@ -1,6 +1,9 @@
 # Design — Faction Economies
 
-The model, its drivers, and the decisions made for the first cut.
+The [web demo](https://stevengann.com/faction-economies/) and
+[Faction Economies Core](../skse/README.md) share the same model. The demo
+lets you inject player activity and narrative events. Core currently runs
+the baseline simulation against Skyrim's calendar.
 
 Balance for the first **365 game days** of a playthrough. Check how soon a change is
 visible and how quickly it fades. The simulator can keep advancing past day 365.
@@ -123,8 +126,10 @@ the graph also affect whether a score reaches a limit.
 ## Tiers
 
 The simulation assigns tiers before rounding for display. For example, 24.01
-is struggling even if it appears as 24.0. Gameplay effects for these tiers
-remain open.
+is struggling even if it appears as 24.0. Core reports this classification.
+An optional gameplay plugin could use it to adjust merchant funds, while
+another could respond to the same tier in a different way. The specific
+effects are still open.
 
 | Tier | Score |
 |---|---|

@@ -1,15 +1,40 @@
-# Faction Economies diagnostic plugin
+# Faction Economies Core
 
-Experimental Windows x64 build for **Steam Skyrim 1.7.104 with
-[SKSE64 2.3.1](https://skse.silverlock.org/)**. In-game testing is pending.
-Use a separate mod profile and disposable saves. This plugin writes a record
-to the SKSE co-save. It has no merchant, inventory, quest or spawn effects.
+Faction Economies Core is the SKSE plugin that runs the daily macroeconomic
+simulation for the Faction Economies mod family. It tracks the game calendar,
+writes simulation state to the SKSE co-save and reports prosperity for each
+economic role. Core keeps its footprint small by leaving changes to merchant
+funds, inventory, quests and spawns to optional gameplay plugins.
+
+**Experimental Windows x64 build for Steam Skyrim 1.7.104 with
+[SKSE64 2.3.1](https://skse.silverlock.org/).** In-game testing is pending.
+Use a separate mod profile and disposable saves.
+
+## What the installer includes
+
+The current FOMOD installs **Faction Economies Core** as its only component.
+Core requires both the plugin (`FactionEconomies.dll`) and the economy model
+(`FactionEconomies.json`).
+
+Future versions of the same installer will offer gameplay plugins and
+compatibility patches for popular mods. If a plugin conflicts with a mod
+you use, you can skip that feature and keep Core and unrelated plugins enabled.
+When a patch is available, check its requirements to see whether it replaces
+the conflicting plugin or works alongside it.
 
 ## Try the plugin
 
-1. Install the contents of the packaged `Data` folder as a mod. Check for
-   both `Data/SKSE/Plugins/FactionEconomies.dll` and `FactionEconomies.json`
-   in the same directory. No ESP, Papyrus scripts or Address Library are needed.
+Sign in to GitHub, open the latest successful
+[SKSE build on main](https://github.com/StevenGann/faction-economies/actions/workflows/skse.yml?query=branch%3Amain)
+and select **FactionEconomies-FOMOD-Skyrim-1.7.104** under **Artifacts**.
+Older builds labeled `FactionEconomies-diagnostic-1.7.104` contain Core in a
+manual installation archive. Use the manual instructions below for those builds.
+
+1. Import the downloaded ZIP directly in Mod Organizer 2 or Vortex and enable
+   Core. For manual installation, merge the archive's `Data` folder into
+   the Skyrim game folder.
+   Verify that both `FactionEconomies.dll` and `FactionEconomies.json` appear in
+   `Data/SKSE/Plugins/`. No ESP, Papyrus scripts or Address Library are needed.
 2. Launch through SKSE. Check `Documents/My Games/Skyrim Special Edition/SKSE/FactionEconomies.log`
    for the readiness message. Load a save or start a game.
 3. Inspect `FactionEconomies.csv` beside the log. It shows the latest scores
@@ -33,14 +58,17 @@ successful observation when a run is inactive.
 
 ## Build
 
-From the repository root, use CMake 3.20+, Node 22.18+ on the 22.x line
-or 24+, and Visual Studio 2022 with the C++ desktop workload.
+Each push to `main` builds Core, runs the native tests and packages the
+Faction Economies FOMOD. To build locally, use CMake 3.20+, Node 22.18+
+on the 22.x line or 24+, and Visual Studio 2022 with the C++ desktop workload.
+Run these commands from the repository root.
 
 ```powershell
 cmake -S . -B build/skse -G "Visual Studio 17 2022" -A x64 -DECONOMIES_SKSE=ON
 cmake --build build/skse --config Release --parallel
 ctest --test-dir build/skse -C Release --output-on-failure
 cmake --install build/skse --config Release --prefix build/package
+Compress-Archive -Path build/package/* -DestinationPath build/FactionEconomies-FOMOD-Skyrim-1.7.104.zip -Force
 ```
 
 On Linux, omit the Visual Studio generator and architecture arguments to
