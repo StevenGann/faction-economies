@@ -11,7 +11,10 @@
     <header class="mast">
       <h1><img src="/crest.svg" alt="" width="42" height="42" />Faction Economies</h1>
       <nav aria-label="Simulation">
-        <button id="view-map" class="current"><i data-icon="map"></i><span>World Map</span></button>
+        <button id="view-map" class="current" aria-pressed="true">
+          <i data-icon="map"></i><span>World Map</span>
+        </button>
+        <button id="view-metro" aria-pressed="false"><i data-icon="metro"></i>Metro</button>
         <button data-open="ledger"><i data-icon="book"></i>Ledger</button>
         <button data-open="events"><i data-icon="scroll"></i>Events <b id="active" hidden></b></button>
       </nav>
@@ -30,6 +33,7 @@
           <div id="land"></div>
           <svg id="routes" aria-hidden="true"></svg>
           <div id="markers"></div>
+          <svg id="metro-map" hidden aria-label="Skyrim trade routes"></svg>
         </div>
         <div id="tip" hidden></div>
         <div class="map-tools">
@@ -58,6 +62,9 @@
               <p>Local detail zooms to individual nodes. Red dashed lines show predation.</p>
             </div>
           </div>
+          <button id="scores" hidden aria-pressed="false" aria-label="Show station prosperity">
+            <i data-icon="chart"></i><span>Prosperity</span>
+          </button>
         </div>
         <svg class="compass" viewBox="-50 -65 100 115" aria-hidden="true">
           <text text-anchor="middle" y="-49">N</text>
@@ -71,6 +78,8 @@
           </g>
         </svg>
         <div id="legend"></div>
+        <button id="line-info" hidden></button>
+        <div id="line-key" hidden role="group" aria-label="Highlight a travel route"></div>
         <div class="zoom">
           <button id="plus" title="Zoom in" aria-label="Zoom in"><i data-icon="plus"></i></button>
           <button id="minus" title="Zoom out" aria-label="Zoom out"><i data-icon="minus"></i></button>
@@ -95,9 +104,11 @@
           <div id="meter"><div></div></div>
         </div>
         <div class="tabs">
+          <button id="itinerary" hidden>Routes</button>
           <button id="neighbors" class="current">Connections <span id="count"></span></button>
           <button id="trend"><i data-icon="chart"></i>History</button>
         </div>
+        <div id="line-list" hidden></div>
         <div id="connections"></div>
         <div id="history" hidden>
           <div class="line">
@@ -174,6 +185,16 @@
         <p>
           Drag to pan. Zoom with the wheel, pinch or + and − buttons to see holds, businesses, guilds and
           other factions. Select any connection to follow it.
+        </p>
+        <h3>Metro</h3>
+        <p>
+          Choose a numbered line to trace a travel corridor. Large circles mark interchanges. Turn on
+          Prosperity to compare stops. The average weights all stops on a line equally. Select a line again
+          to clear it.
+        </p>
+        <p>
+          Routes are a schematic guide to travel. Connections shows the actual simulation links. A business
+          or faction uses a nearby station. Labyrinthian marks the pass and has no economy.
         </p>
         <h3>Run the economy</h3>
         <p>

@@ -1,6 +1,7 @@
 import { tick, createState, tierOf, TIERS, clamp } from "../src/core/engine.ts";
 import { mulberry32 } from "../src/core/rng.ts";
 import { skyrim, narratives } from "../src/data/skyrim.ts";
+import { corridors, stations, stationAssignments } from "../src/data/corridors.ts";
 
 let failed = 0;
 function check(name, cond, detail = "") {
@@ -15,6 +16,23 @@ function check(name, cond, detail = "") {
 // --- the data is a coherent graph -------------------------------------------
 const ids = new Set(skyrim.nodes.map((n) => n.id));
 check("node ids are unique", ids.size === skyrim.nodes.length);
+check("metro stops are simulated economies", stations.every((id) => ids.has(id)));
+check("each corridor has distinct stops", corridors.every(({ stops }) =>
+  stops.length > 1 && new Set(stops).size === stops.length));
+const assignments = stationAssignments(skyrim);
+check("all nodes have a metro stop", skyrim.nodes.every(({ id }) => stations.includes(assignments.get(id))));
+check("settlements map to their own stop", skyrim.nodes
+  .filter((n) => n.kind === "capital" || n.kind === "village")
+  .every((n) => assignments.get(n.id) === n.id));
+check("local businesses use their settlement", assignments.get("belethors") === "whiterun" &&
+  assignments.get("rockwallow_mine") === "stonehills");
+const reached = new Set([stations[0]]);
+for (let i = 0; i < corridors.length; i++) {
+  for (const { stops } of corridors) {
+    if (stops.some((id) => reached.has(id))) stops.forEach((id) => reached.add(id));
+  }
+}
+check("every metro stop is reachable", reached.size === stations.length);
 const dangling = skyrim.edges.filter((e) => !ids.has(e.a) || !ids.has(e.b));
 check("every edge points at a real node", dangling.length === 0, JSON.stringify(dangling.slice(0, 3)));
 check(

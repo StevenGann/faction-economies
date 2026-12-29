@@ -1,5 +1,6 @@
 ﻿import "@fontsource/lora/latin-500.css";
 import "./style.css";
+import "./metro.css";
 import { tick, createState, tierOf } from "./core/engine.ts";
 import type { EventSpec, NodeSpec } from "./core/types.ts";
 import { mulberry32 } from "./core/rng.ts";
@@ -23,7 +24,14 @@ const mobile = window.matchMedia("(max-width: 800px)");
 for (const i of document.querySelectorAll<HTMLElement>("i[data-icon]")) {
   i.outerHTML = icon(i.dataset.icon as Parameters<typeof icon>[0]);
 }
-const atlas = createMap((id) => choose(id, false));
+let metroMode = false;
+const atlas = createMap(
+  (id) => choose(id, false),
+  (open) => {
+    if (open || !mobile.matches) $("inspector").hidden = false;
+    showTab("itinerary");
+  },
+);
 
 function record(message: string) {
   records.unshift(`<li><b>Day ${state.day}</b>${message}</li>`);
@@ -71,7 +79,8 @@ function reset() {
   input("delta").setCustomValidity("");
   selected = "whiterun";
   $("inspector").hidden = mobile.matches;
-  showHistory(false);
+  atlas.clearLine();
+  showTab(metroMode ? "itinerary" : "neighbors");
   atlas.fit();
   refresh(true);
 }
@@ -168,15 +177,16 @@ function plot() {
   $("summary").textContent =
     `${series[0].toFixed(1)} → ${series[end].toFixed(1)}  (${format(series[end] - series[0])})`;
 }
-function showHistory(show: boolean) {
-  $("trend").classList.toggle("current", show);
-  $("neighbors").classList.toggle("current", !show);
-  $("connections").hidden = show;
-  $("history").hidden = !show;
-  if (show) plot();
+const tabs = { trend: "history", neighbors: "connections", itinerary: "line-list" };
+function showTab(tab: keyof typeof tabs) {
+  for (const [id, panel] of Object.entries(tabs)) {
+    $(id).classList.toggle("current", id === tab);
+    $(id).setAttribute("aria-pressed", String(id === tab));
+    $(panel).hidden = id !== tab;
+  }
+  if (tab === "trend") plot();
 }
-$("trend").onclick = () => showHistory(true);
-$("neighbors").onclick = () => showHistory(false);
+for (const id of Object.keys(tabs) as (keyof typeof tabs)[]) $(id).onclick = () => showTab(id);
 $("period").onchange = plot;
 $("dismiss").onclick = () => {
   $("inspector").hidden = true;
@@ -234,11 +244,27 @@ document.addEventListener("keydown", (ev) => {
     query.focus();
   }
 });
-$("view-map").onclick = () => {
+function switchMap(metro: boolean) {
   if (mobile.matches) $("inspector").hidden = true;
   closeTools();
-  atlas.fit();
-};
+  if (metroMode === metro) {
+    atlas.fit();
+    return;
+  }
+  metroMode = metro;
+  query.placeholder = metro ? "Search" : "Search the map";
+  for (const id of ["view-map", "view-metro"]) {
+    const active = (id === "view-metro") === metro;
+    $(id).classList.toggle("current", active);
+    $(id).setAttribute("aria-pressed", String(active));
+  }
+  $("itinerary").hidden = !metro;
+  atlas.switchView(metro);
+  showTab(metro ? "itinerary" : "neighbors");
+  refresh(true);
+}
+$("view-map").onclick = () => switchMap(false);
+$("view-metro").onclick = () => switchMap(true);
 for (const id of ["connections", "results", "entries"]) {
   $(id).onclick = (ev) => {
     const b = (ev.target as Element).closest<HTMLElement>("[data-id]");

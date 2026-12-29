@@ -29,6 +29,10 @@ npm run smoke      # headless model checks, no browser needed
 - **World Map** shows capitals and villages. Drag to pan, pinch or scroll to zoom, or
   enable Local detail in Layers. At province scale, capitals represent their holds'
   trade routes. Local detail shows all 77 nodes and their actual connections.
+- **Metro** switches to a schematic of seven travel corridors serving 21 stops. Switch
+  views without interrupting the run or changing your selection. Select a line to see
+  its stops in order and their mean prosperity. Toggle **Prosperity** to see live scores.
+  On small screens, tap the highlighted line's name to open the stop list.
 - **Search** with `/` or select a marker to see prosperity, follow connections and
   chart up to a year of history. The **Ledger** filters by kind and sorts by name,
   prosperity or change over the last seven days.
@@ -43,6 +47,13 @@ npm run smoke      # headless model checks, no browser needed
 
 The [map and regional illustrations](docs/artwork.md) are stylized. Marker positions
 are adjusted for readability and have no effect on the simulation.
+
+The Metro diagram takes inspiration from the 2015 *Skyrim Metro System Map* by
+Atelier Cartographica. Its [corridors](src/data/corridors.ts) show possible paths
+between markets. Direct economic links and their weights still come from
+[the simulation graph](src/data/skyrim.ts). Labyrinthian is a landmark only.
+Businesses and factions without their own stop use a nearby station for navigation
+and retain their own prosperity scores.
 
 ## First-pass caveats
 

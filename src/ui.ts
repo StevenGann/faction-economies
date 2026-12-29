@@ -37,6 +37,7 @@
   Landmark,
   LockKeyhole,
   Tent,
+  Route,
 } from "lucide";
 import { skyrim } from "./data/skyrim.ts";
 import { tierOf } from "./core/engine.ts";
@@ -50,6 +51,7 @@ export const tone = (value: number) => `var(--${tierOf(value).key})`;
 
 const icons = {
   map: Atlas,
+  metro: Route,
   scroll: ScrollText,
   settings: SlidersHorizontal,
   book: BookOpen,

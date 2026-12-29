@@ -1,6 +1,7 @@
 ﻿import { skyrim } from "./data/skyrim.ts";
 import { clamp, tierOf, TIERS } from "./core/engine.ts";
 import { $, emblem, node, region, title, tone } from "./ui.ts";
+import { createMetro } from "./metro.ts";
 
 type Point = [number, number];
 const locations = skyrim.nodes.filter((n) => n.kind === "capital" || n.kind === "village");
@@ -100,7 +101,7 @@ const overview = skyrim.edges
 const keep = `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
  <path d="M8.5 12V6L12 1l3.5 5v6H18V9h-1V5h1.6v1.6h1.3V5h1.6v1.6h1.2V5H24v4h-1v12h-8v-4a3 3 0 0 0-6 0v4H1V9H0V5h1.4v1.6h1.2V5h1.6v1.6h1.3V5H7v4H6v3zM11 7v3h2V7z" fill-rule="evenodd"/></svg>`;
 
-export function createMap(select: (id: string) => void) {
+export function createMap(select: (id: string) => void, showRoutes: (open: boolean) => void) {
   const view = $("viewport"),
     land = $("land"),
     markers = $("markers"),
@@ -109,6 +110,10 @@ export function createMap(select: (id: string) => void) {
   const links = $<HTMLInputElement>("links"),
     labels = $<HTMLInputElement>("labels");
   const detail = $<HTMLInputElement>("detail");
+  const metro = createMetro(select, showRoutes, () => moved);
+  let schematic = false;
+  const atlasLayers = [land, markers, routes];
+  const layers = () => (schematic ? [metro.svg] : atlasLayers);
   let scale = 1,
     dx = 0,
     dy = 0,
@@ -131,8 +136,9 @@ export function createMap(select: (id: string) => void) {
       const v = values[n.id];
       tip.innerHTML = `<b>${n.name}</b>${title(n.kind)} · ${v.toFixed(1)} · ${tierOf(v).label}`;
       tip.hidden = false;
-      tip.style.left = `${clamp(b.offsetLeft - tip.offsetWidth / 2, 6, view.clientWidth - tip.offsetWidth - 6)}px`;
-      tip.style.top = `${b.offsetTop < 100 ? b.offsetTop + 28 : b.offsetTop - tip.offsetHeight - 30}px`;
+      tip.style.left = `${clamp(dx + b.offsetLeft - tip.offsetWidth / 2, 6, view.clientWidth - tip.offsetWidth - 6)}px`;
+      const y = dy + b.offsetTop;
+      tip.style.top = `${y < 100 ? y + 28 : y - tip.offsetHeight - 30}px`;
     };
     b.onpointerleave = () => (tip.hidden = true);
     b.onclick = () => {
@@ -154,7 +160,7 @@ export function createMap(select: (id: string) => void) {
     dx = clamp(dx, view.clientWidth - width, 0);
     dy = clamp(dy, view.clientHeight - height, 0);
     const transform = `translate(${dx}px,${dy}px)`;
-    for (const el of [land, markers, routes]) el.style.transform = transform;
+    for (const el of layers()) el.style.transform = transform;
     tip.hidden = true;
   }
   // Place the selected label first. Keep labels clear of every visible hit target,
@@ -208,11 +214,18 @@ export function createMap(select: (id: string) => void) {
   }
   function layout() {
     width = view.clientWidth * scale;
-    height = Math.max(view.clientHeight, 400) * scale;
-    for (const el of [land, markers, routes]) {
+    height = Math.max(view.clientHeight, schematic ? 0 : 400) * scale;
+    for (const el of layers()) {
       el.style.width = `${width}px`;
       el.style.height = `${height}px`;
     }
+    if (schematic) metro.resize(width, height);
+    else drawAtlas();
+    $<HTMLButtonElement>("plus").disabled = scale >= 5;
+    $<HTMLButtonElement>("minus").disabled = scale <= 1;
+    position();
+  }
+  function drawAtlas() {
     const detailed = scale >= detailScale();
     detail.checked = detailed;
     const small = width < 850 || height < 560;
@@ -243,12 +256,9 @@ export function createMap(select: (id: string) => void) {
             return `<path class="${type}" d="${path}"/>`;
           })
           .join("");
-    $<HTMLButtonElement>("plus").disabled = scale >= 5;
-    $<HTMLButtonElement>("minus").disabled = scale <= 1;
-    position();
   }
   function center(id: string) {
-    const [x, y] = point(id);
+    const [x, y] = schematic ? metro.point(id, width, height) : point(id);
     dx = view.clientWidth / 2 - x;
     dy = view.clientHeight / 2 - y;
     position();
@@ -326,8 +336,24 @@ export function createMap(select: (id: string) => void) {
   document.fonts.ready.then(layout);
   return {
     fit,
+    clearLine: metro.clear,
+    switchView(useMetro: boolean) {
+      schematic = useMetro;
+      document.documentElement.classList.toggle("metro", schematic);
+      for (const el of atlasLayers) el.toggleAttribute("hidden", schematic);
+      metro.svg.toggleAttribute("hidden", !schematic);
+      $("line-key").hidden = $("scores").hidden = !schematic;
+      metro.clear();
+      fit();
+    },
     render(id: string, current: Record<string, number>, focus = false) {
       values = current;
+      if (schematic) {
+        selected = id;
+        metro.render(id, current);
+        if (focus) center(id);
+        return;
+      }
       for (const [key, b] of buttons) {
         b.style.setProperty("--tone", tone(values[key]));
         b.setAttribute("aria-label", `${node(key).name}, ${values[key].toFixed(1)}`);

@@ -1,0 +1,577 @@
+﻿/* Schematic mode uses the same simulation controls in a high-contrast transit palette. */
+:root.metro {
+  color-scheme: light;
+  --bg: #fff;
+  --panel: #fff;
+  --raised: #eff4f9;
+  --line: #dbe2ec;
+  --ink: #10233c;
+  --dim: #52647a;
+  --gold: #115dd4;
+  --thriving: #007651;
+  --prospering: #1366be;
+  --steady: #846000;
+  --struggling: #ab4a01;
+  --destitute: #ba2538;
+  --serif: Inter, system-ui, sans-serif;
+}
+.metro * {
+  scrollbar-color: #b6c4d4 transparent;
+}
+.metro h1,
+.metro h2,
+.metro .date {
+  font-weight: 700;
+  letter-spacing: -0.045em;
+}
+.metro h1 img {
+  filter: brightness(0) saturate(100%) invert(29%) sepia(83%) saturate(2260%) hue-rotate(206deg);
+}
+.metro :is(.mast, footer, #inspector, .action) {
+  box-shadow: none;
+  border-color: var(--line);
+  background: white;
+}
+.metro #inspector {
+  z-index: 5;
+}
+.metro .utilities button,
+.metro #journal,
+.metro .tabs button:not(.current) {
+  color: var(--dim);
+}
+.metro nav .current::before {
+  display: none;
+}
+.metro button.current::after {
+  height: 3px;
+}
+.metro #active,
+.metro #count {
+  background: #e6effe;
+}
+.metro :is(.primary, #play) {
+  background: var(--gold);
+  color: #fff;
+  border-color: transparent;
+  box-shadow: none;
+}
+.metro .time button:not(#play),
+.metro #defaults,
+.metro #cancel {
+  background: #fff;
+  border-color: #cdd6e2;
+  color: var(--ink);
+}
+.metro :is(button:not(.primary, #play):hover, .symbol, #dismiss) {
+  background: #eef4fb;
+  color: var(--gold);
+  border-color: var(--line);
+}
+.metro .symbol {
+  color: #476585;
+}
+.metro #scene {
+  background: none !important;
+  min-height: 0;
+  padding: 30px var(--gutter) 15px;
+}
+.metro #scene::before,
+.metro .compass,
+.metro .layer-tool,
+.metro #legend,
+.metro #viewport::after {
+  display: none;
+}
+.metro #scene h2,
+.metro #kind {
+  text-shadow: none;
+}
+.metro #kind {
+  color: var(--dim);
+}
+.metro .score {
+  padding-top: 12px;
+}
+.metro #meter {
+  background: #e6edf4;
+}
+.metro #meter::after {
+  background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 2px), white 0 10%);
+}
+.metro .tabs {
+  gap: 0;
+  justify-content: space-between;
+}
+.metro .tabs button {
+  gap: 6px;
+}
+.metro #plot path {
+  stroke: #dee6ef;
+}
+.metro :is(dialog, select, input[type="number"], #notice, .search, .floating, .zoom button, #scores) {
+  background: white;
+  border-color: #cbd6e3;
+  color: var(--ink);
+  box-shadow: 0 2px 7px #192f4810;
+}
+.metro .zoom button:disabled {
+  color: #a7b4c4;
+}
+.metro kbd {
+  color: var(--dim);
+  border-color: var(--line);
+}
+.metro #stories input:not(:checked) {
+  background: #9eacba;
+}
+.metro #stories input::before,
+.metro #stories input:checked::before {
+  background: white;
+}
+.metro dialog::backdrop {
+  background: #0c1b3277;
+}
+.metro #atlas {
+  background: #f7f9fc;
+  --top: calc(var(--gutter) + 50px);
+  --bottom: 75px;
+  --sea: #d6ecf9;
+}
+.metro #viewport {
+  top: var(--top);
+  bottom: var(--bottom);
+  overflow: visible;
+}
+.metro #atlas::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--top);
+  background: var(--sea);
+}
+#scores {
+  border: 1px solid;
+  border-radius: 7px;
+  padding: 0 14px;
+  font-size: 13px;
+}
+.metro #scores[aria-pressed="true"] {
+  background: #135dcc;
+  color: white;
+  border-color: transparent;
+}
+.metro .zoom {
+  top: var(--gutter);
+  bottom: auto;
+  right: var(--gutter);
+  flex-direction: row;
+  gap: 4px;
+  z-index: 1;
+}
+.metro .zoom button,
+.metro #fit {
+  width: 34px;
+  margin: 0;
+  height: 43px;
+  border-radius: 6px;
+}
+#metro-map {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  font:
+    500 16px Inter,
+    sans-serif;
+  fill: #142740;
+}
+#metro-map .sea {
+  fill: var(--sea);
+}
+.sea-name {
+  font-size: 13px;
+  fill: #477597;
+  text-anchor: middle;
+  letter-spacing: 0.27em;
+  font-weight: 600;
+}
+.pass {
+  fill: none;
+  stroke: #738396;
+  stroke-width: 2;
+}
+.landmark {
+  font-size: 15px;
+  fill: #657486;
+  font-style: italic;
+}
+.track,
+.station {
+  cursor: pointer;
+  transition: opacity 0.16s;
+}
+.track path {
+  fill: none;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.hitbox {
+  stroke: transparent;
+  stroke-width: 24;
+}
+.rail {
+  stroke: var(--route);
+  stroke-width: 9;
+}
+.track:hover .rail {
+  stroke-width: 12;
+}
+.track circle {
+  fill: var(--route);
+  stroke: white;
+  stroke-width: 2;
+}
+.track text {
+  fill: white;
+  font-size: 16px;
+  font-weight: 750;
+  dominant-baseline: central;
+  text-anchor: middle;
+}
+.track[data-line="3"] text,
+[data-line="3"] .line-number {
+  color: #152535;
+  fill: #152535;
+}
+.track.muted {
+  opacity: 0.14;
+}
+.station.muted {
+  opacity: 0.42;
+}
+.station .stop {
+  fill: white;
+  stroke: #172638;
+  stroke-width: 3;
+}
+.station .touch {
+  fill: transparent;
+}
+.station .center,
+.station .focus {
+  fill: transparent;
+}
+.station.here .focus,
+.station:focus-visible .focus,
+.station:hover .focus {
+  stroke: #155de3;
+  stroke-width: 3;
+  fill: white;
+}
+.station.here .center {
+  fill: #155de3;
+}
+.station.here .stop {
+  stroke: #155de3;
+}
+.station text {
+  paint-order: stroke fill;
+  stroke: #f7f9fc;
+  stroke-linejoin: round;
+  stroke-width: 5;
+  letter-spacing: -0.02em;
+  font-weight: 550;
+}
+.station.capital text {
+  font-weight: 750;
+  font-size: 20px;
+}
+.station.here text,
+.station:hover text,
+.station:focus-visible text {
+  fill: #044fc9;
+  font-weight: 750;
+}
+.station.muted:hover,
+.track.muted:hover {
+  opacity: 1;
+}
+#metro-map .station-score {
+  font-size: 15px;
+  font-weight: 700;
+  display: none;
+}
+#metro-map.show-scores .station-score {
+  display: block;
+}
+#metro-map.compact {
+  font-size: 11px;
+}
+.compact :is(.landmark, .sea-name) {
+  font-size: 10px;
+}
+.compact .rail {
+  stroke-width: 5;
+}
+.compact .track:hover .rail {
+  stroke-width: 7;
+}
+.compact .track text {
+  font-size: 11px;
+}
+.compact .station .stop,
+.compact .station.here .focus {
+  stroke-width: 2;
+}
+.compact .station.capital text {
+  font-size: 13px;
+}
+.compact .station text {
+  stroke-width: 3;
+}
+#metro-map.compact .station-score {
+  font-size: 11px;
+}
+#line-key {
+  position: absolute;
+  inset: auto 0 0;
+  height: var(--bottom);
+  display: flex;
+  align-items: center;
+  justify-content: space-evenly;
+  padding: 0 8px;
+  border-top: 1px solid var(--line);
+  background: white;
+}
+#line-key button {
+  font-size: 12px;
+  gap: 6px;
+  padding: 9px 5px;
+  border-radius: 6px;
+  font-weight: 600;
+}
+.line-number {
+  display: inline-grid;
+  place-items: center;
+  width: 25px;
+  height: 25px;
+  border-radius: 50%;
+  background: var(--route);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
+  flex: none;
+}
+#line-key .muted {
+  opacity: 0.56;
+}
+#line-key button[aria-pressed="true"] {
+  background: #eaf1fc;
+}
+#line-list {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 var(--gutter) 12px;
+}
+#line-list p {
+  margin-top: 12px;
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+#line-list .row-name {
+  font-size: 14px;
+  font-weight: 600;
+}
+#line-list .row-name small {
+  font-size: 12px;
+}
+#line-list .row {
+  padding: 16px 0;
+}
+#line-list .line-stop {
+  position: relative;
+  border: 0;
+  font-weight: 500;
+  padding: 12px 0;
+}
+.line-stop i {
+  width: 14px;
+  height: 14px;
+  background: white;
+  border: 2px solid var(--route);
+  border-radius: 50%;
+  margin-left: 5px;
+}
+.line-stop:not(:last-child) i::after,
+.line-stop + .line-stop i::before {
+  content: "";
+  position: absolute;
+  left: 10px;
+  width: 4px;
+  background: var(--route);
+  height: calc(50% - 6px);
+}
+.line-stop i::after {
+  bottom: 0;
+}
+.line-stop i::before {
+  top: 0;
+}
+#line-list .line-stop.here {
+  color: var(--gold);
+  font-weight: 700;
+}
+.line-stop.here i {
+  background: var(--route);
+  box-shadow: inset 0 0 0 2px white;
+}
+.line-stop .points,
+.line-head svg {
+  margin-left: auto;
+}
+.line-head,
+.via {
+  font-size: 14px;
+  font-weight: 650;
+  width: 100%;
+  justify-content: flex-start;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.via {
+  color: var(--gold);
+  font-size: 13px;
+}
+@media (max-width: 1250px) {
+  #line-key button {
+    flex-direction: column;
+    font-size: 11px;
+    gap: 4px;
+  }
+}
+@media (max-width: 1000px) {
+  nav {
+    gap: 14px;
+  }
+  nav button {
+    gap: 5px;
+  }
+  .metro .tabs svg,
+  .metro #count {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  nav button {
+    gap: 4px;
+  }
+  .mast {
+    gap: 6px;
+  }
+  nav {
+    gap: 9px;
+  }
+}
+@media (max-width: 680px) and (min-width: 621px), (max-width: 370px) {
+  .mast nav svg {
+    display: none;
+  }
+}
+@media (max-width: 800px) {
+  .metro #atlas {
+    --bottom: 63px;
+  }
+  .metro #atlas:has(#line-info:not([hidden])) #viewport {
+    bottom: calc(var(--bottom) + 34px);
+  }
+  #line-key button {
+    padding: 5px;
+  }
+}
+@media (max-width: 620px) {
+  .metro .map-tools {
+    right: calc(var(--gutter) + 120px);
+    gap: 6px;
+  }
+  #scores {
+    padding: 0 10px;
+  }
+  #scores span,
+  #line-key span {
+    display: none;
+  }
+  .metro #atlas {
+    --bottom: 52px;
+  }
+  #line-key .line-number {
+    width: 29px;
+    height: 29px;
+  }
+  .metro #query {
+    font-size: 16px;
+  }
+  .metro #query::placeholder {
+    font-size: 12px;
+  }
+}
+@media (max-height: 600px) {
+  .metro #atlas {
+    --top: 53px;
+    --bottom: 42px;
+  }
+  #line-key span {
+    display: none;
+  }
+  .metro .map-tools,
+  .metro .zoom {
+    top: 6px;
+  }
+  #line-list {
+    overflow: visible;
+  }
+}
+.metro input::placeholder {
+  color: #647488;
+}
+@media (max-width: 950px) {
+  .metro #scores span {
+    display: none;
+  }
+}
+@media (max-width: 370px) {
+  .metro #query::placeholder {
+    font-size: 11px;
+  }
+  .metro .search {
+    gap: 4px;
+    padding-inline: 9px;
+  }
+  .metro #scores {
+    padding: 0 8px;
+  }
+}
+#line-info {
+  display: none;
+}
+#line-list small:has(strong) {
+  font-size: 12px;
+  white-space: nowrap;
+}
+@media (max-width: 800px) {
+  #line-info {
+    position: absolute;
+    display: flex;
+    bottom: calc(var(--bottom) + 3px);
+    left: 12px;
+    background: white;
+    border: 1px solid var(--line);
+    padding: 6px;
+    border-radius: 6px;
+    font-size: 12px;
+    color: var(--gold);
+  }
+  #line-info svg {
+    width: 14px;
+  }
+}
