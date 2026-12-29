@@ -2,6 +2,7 @@ export type Kind =
   | "hold"
   | "capital"
   | "village"
+  | "route"
   | "business"
   | "guild"
   | "faction"

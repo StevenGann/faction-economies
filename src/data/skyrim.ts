@@ -1,5 +1,6 @@
 ﻿import type { EdgeSpec, Narrative, NodeSpec, WorldSpec } from "../core/types.ts";
 import { alchemy, general, harvest } from "./calendar.ts";
+import { corridors } from "./corridors.ts";
 
 const n = (
   id: string,
@@ -282,6 +283,24 @@ const edges: EdgeSpec[] = [
   e("thalmor", "solitude", 1, 0.03),
 ];
 
+// Both maps already draw the routes as lines. Only these economies and their
+// direct links need markers, inspector entries and dashed paths.
+export const mapGraph = { nodes, edges };
+
+// A route starts at its stops' mean prosperity and then trades independently.
+// Its centroid supplies the world coordinates without adding a map marker.
+const routeNodes = corridors.map(({ id, name, stops }) => {
+  const members = stops.map((stop) => {
+    const member = nodes.find((node) => node.id === stop);
+    if (!member) throw new Error(`Unknown stop ${stop} on ${name} Route`);
+    return member;
+  });
+  const mean = (key: "x" | "y" | "prosperity") =>
+    members.reduce((sum, member) => sum + member[key], 0) / members.length;
+  return n(id, `${name} Route`, "route", mean("x"), mean("y"), mean("prosperity"));
+});
+const routeEdges = corridors.flatMap(({ id, stops }) => stops.map((stop) => e(id, stop, 1, 0.08)));
+
 /** Narrative pressures the player can turn on. */
 export const narratives: Narrative[] = [
   {
@@ -335,8 +354,8 @@ export const narratives: Narrative[] = [
 
 export const skyrim: WorldSpec = {
   name: "Skyrim",
-  nodes,
-  edges,
+  nodes: [...nodes, ...routeNodes],
+  edges: [...edges, ...routeEdges],
   noise: 1,
   relax: 0.05,
   // The anchor is a node's inertia. A capital or a hold is a big economy and
@@ -349,6 +368,7 @@ export const skyrim: WorldSpec = {
     guild: 0.04,
     faction: 0.03,
     village: 0.02,
+    route: 0.02,
     business: 0.01,
     bandit: 0.06,
     forsworn: 0.05,

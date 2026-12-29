@@ -1,7 +1,7 @@
 import { tick, createState, tierOf, TIERS, clamp, restingTarget } from "../src/core/engine.ts";
 import { calendarDate, dateLabel, nextSeason, yearLength, harvest, alchemy, general } from "../src/data/calendar.ts";
 import { mulberry32 } from "../src/core/rng.ts";
-import { skyrim, narratives } from "../src/data/skyrim.ts";
+import { skyrim, mapGraph, narratives } from "../src/data/skyrim.ts";
 import { corridors, stations, stationAssignments } from "../src/data/corridors.ts";
 import { wide, narrow } from "../src/data/metro-layout.ts";
 
@@ -18,20 +18,36 @@ function check(name, cond, detail = "") {
 // --- the data is a coherent graph -------------------------------------------
 const ids = new Set(skyrim.nodes.map((n) => n.id));
 check("node ids are unique", ids.size === skyrim.nodes.length);
-check("metro stops are simulated economies", stations.every((id) => ids.has(id)));
+const mappedIds = new Set(mapGraph.nodes.map((n) => n.id));
+const routes = skyrim.nodes.filter((n) => n.kind === "route");
+const initial = createState(skyrim);
+check("each corridor has one distinct trade node", routes.length === corridors.length &&
+  new Set(corridors.map((c) => c.id)).size === corridors.length &&
+  corridors.every((c) => routes.some((n) => n.id === c.id && !n.pinned)));
+check("routes trade once with each listed stop and nobody else", corridors.every(({ id, stops }) => {
+  const links = skyrim.edges.filter((e) => e.a === id || e.b === id);
+  return links.length === stops.length && stops.every((stop) => links.some((e) =>
+    e.sign === 1 && (e.a === id ? e.b : e.a) === stop));
+}));
+check("route prosperity starts at the mean of its stops", corridors.every(({ id, stops }) =>
+  initial.values[id] === stops.reduce((sum, stop) => sum + initial.values[stop], 0) / stops.length));
+check("only routes and their links are omitted from the marker and dashed layers",
+  skyrim.nodes.every((n) => mappedIds.has(n.id) === (n.kind !== "route")) &&
+  skyrim.edges.every((e) => mapGraph.edges.includes(e) === (mappedIds.has(e.a) && mappedIds.has(e.b))));
+check("metro stops are mapped economies", stations.every((id) => mappedIds.has(id)));
 for (const [name, layout] of Object.entries({ wide, narrow })) {
-  const points = skyrim.nodes.map(({ id }) => layout.markers[id]);
-  check(`${name} Metro places every economy on the diagram`, points.every((p) =>
+  const points = mapGraph.nodes.map(({ id }) => layout.markers[id]);
+  check(`${name} Metro places every mapped economy on the diagram`, points.every((p) =>
     p && p[0] > 0 && p[0] < layout.width &&
     (layout === wide ? p[1] > 34 && p[1] < 590 : p[1] > 0 && p[1] < 600)));
-  check(`${name} Metro gives every economy its own marker`,
-    new Set(points.map((p) => p?.slice(0, 2).join(","))).size === ids.size);
+  check(`${name} Metro gives every mapped economy its own marker`,
+    new Set(points.map((p) => p?.slice(0, 2).join(","))).size === mappedIds.size);
   check(`${name} Metro has a badge for every corridor`, layout.badges.length === corridors.length);
 }
 check("each corridor has distinct stops", corridors.every(({ stops }) =>
   stops.length > 1 && new Set(stops).size === stops.length));
-const assignments = stationAssignments(skyrim);
-check("all nodes have a metro stop", skyrim.nodes.every(({ id }) => stations.includes(assignments.get(id))));
+const assignments = stationAssignments(mapGraph);
+check("each mapped economy has a metro stop", mapGraph.nodes.every(({ id }) => stations.includes(assignments.get(id))));
 check("settlements map to their own stop", skyrim.nodes
   .filter((n) => n.kind === "capital" || n.kind === "village")
   .every((n) => assignments.get(n.id) === n.id));
@@ -99,6 +115,22 @@ const split = (() => {
 check("60 + 60 ticks equals 120", JSON.stringify(split.values) === JSON.stringify(a.values));
 
 // --- the edge pass -----------------------------------------------------------
+const rng0 = () => 0.5;
+
+// The two stops share Central but have no other path as short as two trades.
+const normal = tick(skyrim, initial, { rng: rng0 });
+const bumperCrop = tick(skyrim, initial, { rng: rng0, events: [{ node: "pelagia_farm", delta: 20 }] });
+check("a farm windfall reaches Central before Helgen",
+  bumperCrop.values.route_central > normal.values.route_central &&
+  bumperCrop.values.helgen === normal.values.helgen);
+check("Central passes the windfall on to Helgen the next day",
+  tick(skyrim, bumperCrop, { rng: rng0 }).values.helgen > tick(skyrim, normal, { rng: rng0 }).values.helgen);
+const disruption = tick(skyrim, initial, { rng: rng0, events: [{ node: "windhelm", delta: -20 }] });
+check("a disruption at Windhelm immediately affects Northern, Plains and Eastern",
+  routes.every(({ id }) => ["route_northern", "route_plains", "route_eastern"].includes(id)
+    ? disruption.values[id] < normal.values[id]
+    : disruption.values[id] === normal.values[id]));
+
 const pair = (sign, strength) => ({
   name: "pair",
   nodes: [
@@ -111,7 +143,6 @@ const pair = (sign, strength) => ({
 });
 const p1 = pair(1, 0.2);
 let s1 = createState(p1);
-const rng0 = () => 0.5;
 s1 = tick(p1, s1, { rng: rng0 });
 check("positive edge closes the gap", s1.values.hi < 80 && s1.values.lo > 30,
   JSON.stringify(s1.values));

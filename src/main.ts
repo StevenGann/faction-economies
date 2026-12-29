@@ -5,7 +5,7 @@ import { tick, createState, restingTarget, tierOf } from "./core/engine.ts";
 import { alchemy, calendarDate, dateLabel, general, harvest, months, nextSeason } from "./data/calendar.ts";
 import type { EventSpec, NodeSpec } from "./core/types.ts";
 import { mulberry32 } from "./core/rng.ts";
-import { skyrim as world, narratives } from "./data/skyrim.ts";
+import { skyrim as world, mapGraph, narratives } from "./data/skyrim.ts";
 import { $, emblem, icon, neighbors, node, region, title, tone } from "./ui.ts";
 import { createMap } from "./atlas.ts";
 
@@ -54,7 +54,7 @@ function step(days: number, events: EventSpec[] = []) {
   };
   for (let i = 0; i < days; i++) {
     state = tick(world, state, { ...options, events: i === 0 ? events : [] });
-    for (const n of world.nodes) history[n.id].push(state.values[n.id]);
+    for (const n of mapGraph.nodes) history[n.id].push(state.values[n.id]);
   }
   refresh();
 }
@@ -75,7 +75,7 @@ function reset() {
   records.length = 0;
   $("active").hidden = $("notice").hidden = true;
   for (const box of document.querySelectorAll<HTMLInputElement>("#stories input")) box.checked = false;
-  for (const n of world.nodes) history[n.id] = [state.values[n.id]];
+  for (const n of mapGraph.nodes) history[n.id] = [state.values[n.id]];
   defaults();
   input("delta").value = "6";
   input("delta").setCustomValidity("");
@@ -168,8 +168,8 @@ $("next-season").onclick = () => {
 
 function refresh(focus = false) {
   showDate();
-  const total = Object.values(state.values).reduce((a, b) => a + b, 0);
-  $("mean").textContent = (total / world.nodes.length).toFixed(1);
+  const total = mapGraph.nodes.reduce((sum, n) => sum + state.values[n.id], 0);
+  $("mean").textContent = (total / mapGraph.nodes.length).toFixed(1);
   atlas.render(selected, state.values, focus);
   const n = node(selected),
     v = state.values[selected];
@@ -271,7 +271,7 @@ mobile.onchange = () => {
 const query = input("query");
 function matches(text: string) {
   const q = text.trim().toLowerCase();
-  return world.nodes.filter((n) => n.name.toLowerCase().includes(q));
+  return mapGraph.nodes.filter((n) => n.name.toLowerCase().includes(q));
 }
 function search() {
   const found = matches(query.value);
@@ -346,11 +346,11 @@ let sort = "score",
   direction = -1;
 const category = $<HTMLSelectElement>("category");
 const target = $<HTMLSelectElement>("target");
-for (const kind of new Set(world.nodes.map((n) => n.kind))) {
+for (const kind of new Set(mapGraph.nodes.map((n) => n.kind))) {
   category.add(new Option(title(kind), kind));
   const group = document.createElement("optgroup");
   group.label = title(kind);
-  for (const n of world.nodes.filter((n) => n.kind === kind && !n.pinned))
+  for (const n of mapGraph.nodes.filter((n) => n.kind === kind && !n.pinned))
     group.append(new Option(n.name, n.id));
   target.append(group);
 }

@@ -1,4 +1,4 @@
-﻿import { skyrim } from "./data/skyrim.ts";
+﻿import { mapGraph } from "./data/skyrim.ts";
 import { clamp, tierOf, TIERS } from "./core/engine.ts";
 import { $, emblem, node, region, title, tone } from "./ui.ts";
 import { createRoutes, interchange, isStop, projectMetro } from "./metro.ts";
@@ -87,9 +87,9 @@ const positions: Record<string, Point> = {
 
 // At province scale a capital also represents its hold's routes.
 const centers = new Map(
-  skyrim.nodes.filter((n) => n.kind === "capital").map((n) => [region(n).hold.id, n.id]),
+  mapGraph.nodes.filter((n) => n.kind === "capital").map((n) => [region(n).hold.id, n.id]),
 );
-const overview = skyrim.edges
+const overview = mapGraph.edges
   .filter(
     (e) =>
       (centers.has(e.a) && (centers.has(e.b) || node(e.b).kind === "village")) ||
@@ -134,7 +134,7 @@ export function createMap(
     return Math.min(5, Math.max(1.75, 1280 / view.clientWidth, 950 / available));
   };
   const buttons = new Map<string, HTMLButtonElement>();
-  for (const n of skyrim.nodes) {
+  for (const n of mapGraph.nodes) {
     const b = document.createElement("button");
     b.className = `pin ${n.kind}`;
     b.dataset.id = n.id;
@@ -296,7 +296,7 @@ export function createMap(
     view.classList.toggle("tight", !!projection && projection.unit < (projection.compact ? 0.85 : 0.8));
     view.classList.toggle("no-labels", !labels.checked);
     view.classList.toggle("show-scores", scores);
-    for (const n of skyrim.nodes) {
+    for (const n of mapGraph.nodes) {
       const b = buttons.get(n.id)!;
       const chosen = n.id === selected;
       b.hidden = !(detailed || isStop(n.id) || chosen);
@@ -312,7 +312,7 @@ export function createMap(
     placeLabels();
     routes.innerHTML = !links.checked
       ? ""
-      : (detailed ? skyrim.edges : overview)
+      : (detailed ? mapGraph.edges : overview)
           .map((e) => {
             const [x, y] = point(e.a),
               [u, v] = point(e.b);

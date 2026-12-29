@@ -193,17 +193,19 @@ merchants and endpoints.
 Use **365 game days** as the current balancing horizon. Check early effects and recovery
 within that window, including quests completed partway through a playthrough.
 
-These are paired experiments on the original engine. For each comparison, start both
-worlds with `createState`, give each a fresh `mulberry32` using the same seed, and
-call `tick` daily with `seasonScale: 0` and other settings at their defaults to
-reproduce the original comparison. The [seasonal checks](design.md#first-year-check)
-use the same seeds with seasonal demand enabled.
+These paired experiments used the original 77 economies before the addition of
+[trade routes](design.md#trade-routes). To reproduce them, use `{ ...skyrim, ...mapGraph }`
+from the Skyrim adapter as the base world. Start both worlds with `createState`,
+give each a fresh `mulberry32` using the same seed, and call `tick` daily with
+`seasonScale: 0` and other settings at their defaults. The
+[seasonal checks](design.md#first-year-check) use the same seeds with routes
+and seasonal demand enabled.
 Average over 32 consecutive seeds starting at 20261228. Keep node order and pinned
 flags fixed so the same actors receive the same random draws.
 
 | Experiment | Mean result |
 |---|---|
-| Current graph minus a copy with the seven Legion and Thalmor edges removed, day 365 | Falkreath Hold +2.69, Hjaalmarch +1.91, Reach +1.44, Haafingar −0.24, Solitude −0.32 |
+| Original graph minus a copy with the seven Legion and Thalmor edges removed, day 365 | Falkreath Hold +2.69, Hjaalmarch +1.91, Reach +1.44, Haafingar −0.24, Solitude −0.32 |
 | Current `whiterun_empire` continuously active versus off, day 365 | Whiterun Hold −6.22, Whiterun city −3.73 |
 | Remove all seven external edges in both runs. Add only a daily Warmaiden's order of `0.05 × (1 − previous value / 100)` to one run | Day 365 differences of +1.08 at the shop, +0.10 in the city and +0.02 in the hold |
 | Same two worlds without external edges. Apply only a −10 city event on day one to one run | Whiterun city differences of −8.74 on day 1, −0.48 on day 30 and −0.12 on day 90 |

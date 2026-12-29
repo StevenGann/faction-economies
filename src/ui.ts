@@ -42,12 +42,12 @@
   Tent,
   Route,
 } from "lucide";
-import { skyrim } from "./data/skyrim.ts";
+import { mapGraph } from "./data/skyrim.ts";
 import { tierOf } from "./core/engine.ts";
 import type { NodeSpec } from "./core/types.ts";
 
 export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
-export const nodes = new Map(skyrim.nodes.map((n) => [n.id, n]));
+export const nodes = new Map(mapGraph.nodes.map((n) => [n.id, n]));
 export const node = (id: string) => nodes.get(id)!;
 export const title = (s: string) => s[0].toUpperCase() + s.slice(1);
 export const tone = (value: number) => `var(--${tierOf(value).key})`;
@@ -82,6 +82,7 @@ const icons = {
   hold: Shield,
   capital: Castle,
   village: House,
+  route: Route,
   business: Store,
   faction: Flag,
   guild: Landmark,
@@ -105,13 +106,13 @@ export function emblem(n: NodeSpec) {
 }
 
 export function neighbors(id: string) {
-  return skyrim.edges
+  return mapGraph.edges
     .filter((e) => e.a === id || e.b === id)
     .map((e) => ({ ...e, other: node(e.a === id ? e.b : e.a) }));
 }
 
 export function region(n: NodeSpec) {
-  const homes = skyrim.nodes.filter((c) => c.kind === "capital");
+  const homes = mapGraph.nodes.filter((c) => c.kind === "capital");
   const hold = n.kind === "hold" ? n : neighbors(n.id).find((e) => e.other.kind === "hold")?.other;
   const distance = (c: NodeSpec) => Math.hypot(c.x - n.x, c.y - n.y);
   const capital =

@@ -5,7 +5,7 @@ A prosperity model for Skyrim's economic actors, and a web prototype that runs i
 **Live:** https://stevengann.com/faction-economies/
 
 This is the **prototype** for a Skyrim mod idea: every hold, capital, village, farm, mine, shop,
-guild, bandit band and army gets one **prosperity scalar** (0–100). Signed **edges** link them.
+guild, bandit band, army and trade route gets one **prosperity scalar** (0–100). Signed **edges** link them.
 Player trading, story choices, seasonal demand and daily variation move the numbers.
 Once per day every node is updated by its relative difference with each neighbour.
 The same scalar then drives everything the game shows: outfits, merchant stock and gold, prices,
@@ -31,7 +31,7 @@ npm run smoke      # headless model checks, no browser needed
   Drag to pan, pinch or scroll to zoom, and toggle **Prosperity** to see live scores.
 - **Layers** controls place names, travel lines and economic connections independently.
   At province scale, capitals represent their holds' trade links. Zoom in or enable
-  **Local detail** to see all 77 economies and their 117 links. Dashed lines show
+  **Local detail** to see the 77 mapped economies and their 117 direct links. Dashed lines show
   trade and red dashes show predation.
 - **Routes** lists the travel lines serving the selected economy. Select one of the
   seven numbered lines to see its stops in order and their mean prosperity.
@@ -58,9 +58,11 @@ See the [image credits and reuse notes](docs/artwork.md). The map spreads out
 nearby businesses and factions for readability. Positions have no effect on the simulation.
 
 The Metro diagram takes inspiration from the 2015 *Skyrim Metro System Map* by
-Atelier Cartographica. Its [corridors](src/data/corridors.ts) show possible paths
-between markets. Direct economic links and their weights still come from
-[the simulation graph](src/data/skyrim.ts). Labyrinthian is a landmark only.
+Atelier Cartographica. Each of the seven [trade routes](src/data/corridors.ts)
+has its own prosperity and trades with every listed stop. Windhelm, for example,
+connects the Northern, Plains and Eastern routes. Both maps show these relationships
+with the existing solid lines. The Routes tab still averages the scores of the stops.
+Labyrinthian is a landmark only.
 Businesses and factions without a stop use a nearby station for route information.
 They have their own selectable markers and scores in both styles.
 

@@ -1,6 +1,6 @@
 ﻿import { corridors, stationAssignments, stations } from "./data/corridors.ts";
 import { wide, narrow, type Point } from "./data/metro-layout.ts";
-import { skyrim } from "./data/skyrim.ts";
+import { mapGraph } from "./data/skyrim.ts";
 import { $, icon, node, tone } from "./ui.ts";
 
 function path(points: Point[], r: number) {
@@ -16,7 +16,7 @@ function path(points: Point[], r: number) {
   return d + ` L${points.at(-1)}`;
 }
 
-const stationFor = stationAssignments(skyrim);
+const stationFor = stationAssignments(mapGraph);
 const linesAt = (stop: string) => corridors.flatMap((c, i) => (c.stops.includes(stop) ? [i] : []));
 const badge = (i: number) => `<b class="line-number" style="--route:${corridors[i].color}">${i + 1}</b>`;
 
@@ -56,7 +56,7 @@ export function projectMetro(width: number, height: number, viewportWidth: numbe
 
 type Projection = ReturnType<typeof projectMetro>;
 
-// Solid travel lines are independent of the simulated trade and predation links.
+// One solid path per route, visiting its stops in travel order.
 function tracks(point: (id: string) => Point, projection?: Projection) {
   return corridors
     .map((c, i) => {

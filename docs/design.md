@@ -13,7 +13,7 @@ visible and how quickly it fades. The simulator can keep advancing past day 365.
   separate "pressure" quantity.
 - **Nodes are roles, not people.** A shop survives its keeper. When Belethor dies and Ysolda takes
   over, the shop keeps its value and the binding re-attaches to her. Hold, capital, village,
-  business, guild, faction, bandit band, Forsworn — each is a node with its own scalar.
+  business, guild, faction, bandit band, Forsworn, trade route — each is a node with its own scalar.
 - **Edges are signed and weighted.** A trade link is positive; a predation link is negative.
   Boundary villages carry a second, thinner edge to the neighbouring hold.
 - **Anchors by kind.** Each node's own daily activity pulls it toward a resting value — a shop
@@ -25,7 +25,7 @@ visible and how quickly it fades. The simulator can keep advancing past day 365.
   | hold, capital | 0.05 |
   | guild | 0.04 |
   | faction | 0.03 |
-  | village | 0.02 |
+  | village, route | 0.02 |
   | business | 0.01 |
   | bandit | 0.06 |
   | forsworn | 0.05 |
@@ -88,9 +88,9 @@ over the days in each season, including both portions of autumn.
 
 | Group | Spring | Summer | Autumn | Winter |
 |---|---:|---:|---:|---:|
-| Farms | 49.89 | 47.54 | 48.83 | 45.82 |
-| Alchemy | 58.22 | 54.47 | 52.29 | 59.77 |
-| Other unpinned economies | 43.55 | 45.65 | 42.03 | 40.81 |
+| Farms | 48.80 | 46.31 | 48.11 | 44.49 |
+| Alchemy | 56.55 | 53.13 | 51.33 | 57.73 |
+| Other unpinned economies, including routes | 43.63 | 45.76 | 42.20 | 40.94 |
 
 ## The tick
 
@@ -142,13 +142,14 @@ The boundaries are provisional estimates from the prototype's distribution.
 
 ## The data (Skyrim)
 
-`src/data/skyrim.ts` is a 77-node, 117-edge first pass:
+The [Skyrim graph](../src/data/skyrim.ts) has 84 nodes and 151 edges.
 
 - 9 holds, 9 capitals, 11 villages (boundary ones linked to two holds)
 - 29 businesses — farms, mines, mills, shops, meaderies, the East Empire warehouse
 - guilds and factions: Companions, College of Winterhold, Thieves Guild, Dark Brotherhood,
   East Empire Company, Khajiit caravans, Stormcloak Army, Imperial Legion, Thalmor
 - one bandit node per hold (negative links), one Forsworn node (positive links to the Reach)
+- 7 trade routes with 34 positive links to 21 distinct stops
 
 The funding asymmetry is in the graph: the Stormcloaks take edges from Eastmarch and Windhelm and
 thin links from their holds. The Imperial Legion and the Thalmor are **pinned sources** at 62,
@@ -158,8 +159,22 @@ Hjaalmarch, Falkreath, the Reach.
 Authored edge weights are relative (0.1 strong, 0.03 thin); `COUPLING = 0.15` converts each weight
 into the fraction of the gap moved per day, so a node with half a dozen links still moves at a pace
 the eye can follow. With `noise = 1` and the anchors above, the standard deviation across
-nodes averaged 12.2 points on day 365 with seasonal demand and 12.3 in the
-[32 baseline runs](skyrim-dependencies.md#measurements-and-checks).
+nodes averaged 10.9 points on day 365 for the 32 seeds above, both with seasonal demand
+and with `seasonScale = 0`.
+
+### Trade routes
+
+Each [numbered line](../src/data/corridors.ts) starts at the mean prosperity of its
+stops. That mean sets its base resting target. The route then follows the general
+seasonal cycle and trades with each stop at the village–hold weight of 0.08
+(1.2% of the gap per day). Stop order only determines the path drawn on the map.
+A windfall at Pelagia Farm can reach Central on the first tick and Helgen on the
+second. Helgen can then carry the effect to Southern.
+
+The maps use the same solid lines for these routes. The Routes tab reports the
+current mean of the stops, which can differ from the route's own score. The ledger
+and world average cover the 77 mapped economies. Assigning a nearby station to a
+shop or faction for navigation adds no trade links.
 
 ## Narrative events modelled so far
 
