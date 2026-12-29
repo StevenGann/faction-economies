@@ -1,0 +1,29 @@
+name: Build SKSE diagnostic plugin
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: cmake -S . -B build/skse -G "Visual Studio 17 2022" -A x64 -DECONOMIES_SKSE=ON
+      - run: cmake --build build/skse --config Release --parallel
+      - run: ctest --test-dir build/skse -C Release --output-on-failure
+      - run: cmake --install build/skse --config Release --prefix build/package
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FactionEconomies-diagnostic-1.7.104
+          path: build/package/
+          if-no-files-found: error

@@ -1,7 +1,6 @@
 // Read the format-1 export independently of the browser bindings.
-#include "simulation.hpp"
+#include "world_json.hpp"
 
-#include <nlohmann/json.hpp>
 #include <algorithm>
 #include <cmath>
 #include <fstream>
@@ -10,25 +9,6 @@
 
 using namespace economies;
 using nlohmann::json;
-
-World readWorld(const json& bundle) {
-    const auto& input = bundle.at("world");
-    World world;
-    input.at("noise").get_to(world.noise);
-    input.at("relax").get_to(world.relax);
-    if (input.contains("relaxByKind")) input.at("relaxByKind").get_to(world.relaxByKind);
-    for (const auto& n : input.at("nodes")) {
-        const auto& profile = bundle.at("profiles").at(n.at("profile").get<std::string>());
-        world.nodes.push_back({n.at("id"), n.at("kind"), n.at("prosperity"), n.at("resting"),
-                               n.value("pinned", false), profile.at("offsets")});
-    }
-    for (const auto& e : input.at("edges")) {
-        const double strength = e.at("strength");
-        world.edges.push_back({e.at("a"), e.at("b"), e.at("sign"), strength,
-                               e.value("reverseStrength", strength)});
-    }
-    return world;
-}
 
 std::vector<Narrative> readStories(const json& bundle) {
     std::vector<Narrative> stories;
@@ -74,7 +54,6 @@ int main(int argc, char** argv) try {
     if (argc != 2) throw std::runtime_error("Expected a reference JSON path");
     std::ifstream file(argv[1]);
     const auto bundle = json::parse(file);
-    if (bundle.at("formatVersion") != 1) throw std::runtime_error("Unknown format");
     const auto world = readWorld(bundle);
     const auto stories = readStories(bundle);
     for (const auto& scenario : bundle.at("scenarios")) {

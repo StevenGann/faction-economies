@@ -2,10 +2,11 @@
 
 The [C++17 core](../cpp/simulation.hpp) builds as a native library and as
 WebAssembly for the browser and headless tools. The core has no Skyrim, SKSE
-or browser dependencies. A future SKSE adapter can link `faction_economies`
-and supply world data and daily inputs through the [native API](development.md#native-c).
-The first in-game milestone is read-only reporting of day, role ID, score
-and tier. Add world changes after timekeeping and save restoration work.
+or browser dependencies. The [diagnostic plugin](../skse/README.md) links `faction_economies`
+and reports the day, role ID, score and tier. Its [session](../skse/session.cpp)
+can run under CTest without loading the game. The [DLL](../skse/plugin.cpp)
+owns the game clock, SKSE lifecycle and co-save callbacks. In-game validation
+is still pending.
 
 ## Native replay
 
@@ -19,7 +20,7 @@ ctest --test-dir build/native -C Release --output-on-failure
 ```
 
 The optional [native reader](../tests/replay.cpp) uses nlohmann/json, fetched by
-CMake for this test only. It loads the Wasm export, replays all three scenarios
+CMake for the replay and Skyrim adapter. It loads the Wasm export, replays all three scenarios
 and compares uninterrupted and restored runs at every checkpoint. Run the
 `replay` executable directly with another format-1 file to compare against
 a saved revision. Configure with `-DECONOMIES_REPLAY=OFF` to run just the
@@ -133,11 +134,10 @@ With the default seed the first three output words before division are
 2689133266, 1737380206 and 631434864. Save the mutated `state` variable.
 The mixed output word cannot substitute for the generator state.
 
-## Proposed Skyrim integration
+## Skyrim integration roadmap
 
-These are design recommendations. No runtime, address library, game forms
-or plugin framework has been selected. Match the target executable to the
-[official SKSE builds](https://skse.silverlock.org/) before starting integration.
+The first target is Steam 1.7.104 with [SKSE 2.3.1](https://skse.silverlock.org/).
+Further runtime support needs a matching clock binding and separate tests.
 The [SKSE64 plugin API](https://github.com/ianpatt/skse64/blob/master/skse64/PluginAPI.h)
 defines the messaging and serialization interfaces referenced below.
 
@@ -172,7 +172,7 @@ save during an active narrative and a save with an unapplied transaction.
 
 ### Decisions before enabling gameplay effects
 
-- Which Skyrim runtimes and distribution channels will the first build support?
+- Which additional Skyrim runtimes and distribution channels should be supported?
 - Which containers, locations and quests bind to each role? How should alternate
   shopkeepers and added merchants inherit those bindings?
 - How much activity should a transaction generate? How should repeated resale

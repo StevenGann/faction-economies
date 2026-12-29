@@ -12,8 +12,9 @@ The [C++17 library](cpp/simulation.hpp) runs the simulation. GitHub Actions
 compiles it to WebAssembly for the interactive demo. The browser supplies the
 Skyrim graph, calendar and controls, then displays the results of each C++
 tick. Native hosts can link the same library without a browser or game SDK.
-An SKSE adapter for game time, quests, merchants and saves is still planned.
-There is no installable plugin or in-game effect yet.
+The experimental [SKSE plugin](skse/README.md) follows the game calendar,
+reports scores and saves simulation state in the SKSE co-save. Quest inputs
+and changes to merchants or other gameplay are still planned.
 
 ## Run locally
 

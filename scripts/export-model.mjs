@@ -2,16 +2,10 @@
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { Simulation, TIERS } from "../src/core/engine.ts";
-import { alchemy, calendarDate, general, harvest, months, weekdays, yearLength } from "../src/data/calendar.ts";
+import { calendarDate, yearLength } from "../src/data/calendar.ts";
 import { corridors } from "../src/data/corridors.ts";
 import { DEFAULT_SEED, narratives, skyrim } from "../src/data/skyrim.ts";
-
-const profiles = { general, harvest, alchemy };
-const profileIds = new Map(Object.entries(profiles).map(([id, profile]) => [profile, id]));
-const nodes = skyrim.nodes.map(({ seasonality, ...node }) => {
-  assert(profileIds.has(seasonality), `Missing seasonal profile for ${node.id}`);
-  return { ...node, profile: profileIds.get(seasonality) };
-});
+import { model } from "./skyrim-model.mjs";
 
 // All days are destination days. Both ends of a narrative window are inclusive.
 const scenarios = [
@@ -57,7 +51,7 @@ function checkpoints(scenario) {
     // Format 1 stores the generator separately and scores in graph order.
     const state = {
       day,
-      values: Object.fromEntries(nodes.map(({ id }) => [id, values[id]])),
+      values: Object.fromEntries(model.world.nodes.map(({ id }) => [id, values[id]])),
       narrativeDays: Object.fromEntries(narratives
         .filter(({ id }) => Object.hasOwn(narrativeDays, id))
         .map(({ id }) => [id, narrativeDays[id]])),
@@ -69,11 +63,7 @@ function checkpoints(scenario) {
 }
 
 const json = JSON.stringify({
-  formatVersion: 1,
-  seed: DEFAULT_SEED,
-  world: { ...skyrim, nodes },
-  calendar: { start: calendarDate(0), months, weekdays, yearLength },
-  profiles,
+  ...model,
   tiers: TIERS,
   narratives,
   routes: corridors.map(({ id, stops }) => ({ id, stops })),
