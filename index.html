@@ -31,9 +31,9 @@
       <section id="atlas" aria-label="Interactive map of Skyrim">
         <div id="viewport">
           <div id="land"></div>
+          <svg id="metro-map" aria-label="Skyrim travel corridors"></svg>
           <svg id="routes" aria-hidden="true"></svg>
           <div id="markers"></div>
-          <svg id="metro-map" hidden aria-label="Skyrim trade routes"></svg>
         </div>
         <div id="tip" hidden></div>
         <div class="map-tools">
@@ -44,7 +44,7 @@
                 type="search"
                 id="query"
                 aria-label="Search locations and factions"
-                placeholder="Search the map"
+                placeholder="Search"
                 autocomplete="off"
               /><kbd>/</kbd></label
             >
@@ -57,12 +57,13 @@
             <div id="filters" class="floating" hidden>
               <h3>Map layers</h3>
               <label><input type="checkbox" id="links" checked /> Connections</label>
+              <label><input type="checkbox" id="travel" checked /> Travel lines</label>
               <label><input type="checkbox" id="labels" checked /> Place names</label>
               <label><input type="checkbox" id="detail" /> Local detail</label>
-              <p>Local detail zooms to individual nodes. Red dashed lines show predation.</p>
+              <p>Solid lines show travel routes. Dashes show trade or, in red, predation. Local detail reveals individual economies.</p>
             </div>
           </div>
-          <button id="scores" hidden aria-pressed="false" aria-label="Show station prosperity">
+          <button id="scores" aria-pressed="false" aria-label="Show prosperity scores">
             <i data-icon="chart"></i><span>Prosperity</span>
           </button>
         </div>
@@ -77,9 +78,11 @@
             <path d="M-9-9-26-26M9 9 26 26M-9 9-26 26M9-9 26-26" />
           </g>
         </svg>
-        <div id="legend"></div>
         <button id="line-info" hidden></button>
-        <div id="line-key" hidden role="group" aria-label="Highlight a travel route"></div>
+        <div id="map-key">
+          <div id="legend"></div>
+          <div id="line-key" role="group" aria-label="Highlight a travel route"></div>
+        </div>
         <div class="zoom">
           <button id="plus" title="Zoom in" aria-label="Zoom in"><i data-icon="plus"></i></button>
           <button id="minus" title="Zoom out" aria-label="Zoom out"><i data-icon="minus"></i></button>
@@ -104,8 +107,8 @@
           <div id="meter"><div></div></div>
         </div>
         <div class="tabs">
-          <button id="itinerary" hidden>Routes</button>
           <button id="neighbors" class="current">Connections <span id="count"></span></button>
+          <button id="itinerary">Routes</button>
           <button id="trend"><i data-icon="chart"></i>History</button>
         </div>
         <div id="line-list" hidden></div>
@@ -179,16 +182,17 @@
       <section id="help" hidden>
         <h3>Explore Skyrim</h3>
         <p>
-          Choose a marker or press / to search. Castles mark capitals and diamonds mark villages. Routes
-          between capitals summarize trade between their holds.
+          Choose a marker or press / to search. World Map and Metro share the same controls, selection
+          and layers. Marker colors show prosperity. At province scale, dashed links between capitals
+          summarize trade between their holds.
         </p>
         <p>
-          Drag to pan. Zoom with the wheel, pinch or + and − buttons to see holds, businesses, guilds and
-          other factions. Select any connection to follow it.
+          Drag to pan. Zoom in or enable Local detail in Layers to see holds, businesses, guilds and
+          other factions. Red dashed links show predation. Select a connection to follow it.
         </p>
-        <h3>Metro</h3>
+        <h3>Travel routes</h3>
         <p>
-          Choose a numbered line to trace a travel corridor. Large circles mark interchanges. Turn on
+          Choose a numbered line to trace a travel corridor. Larger rings mark Metro interchanges. Turn on
           Prosperity to compare stops. The average weights all stops on a line equally. Select a line again
           to clear it.
         </p>

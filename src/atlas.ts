@@ -1,10 +1,9 @@
 ﻿import { skyrim } from "./data/skyrim.ts";
 import { clamp, tierOf, TIERS } from "./core/engine.ts";
 import { $, emblem, node, region, title, tone } from "./ui.ts";
-import { createMetro } from "./metro.ts";
+import { createRoutes, interchange, isStop, projectMetro } from "./metro.ts";
 
 type Point = [number, number];
-const locations = skyrim.nodes.filter((n) => n.kind === "capital" || n.kind === "village");
 // Percentages of the terrain crop in docs/artwork.md. Spread out nearby shops for hit targets.
 const positions: Record<string, Point> = {
   solitude: [33.8, 21.1],
@@ -40,7 +39,7 @@ const positions: Record<string, Point> = {
   warmaidens: [49, 60],
   honningbrew: [57, 61],
   companions: [57, 50],
-  pelagia_farm: [44, 61],
+  pelagia_farm: [41, 61],
   battleborn_farm: [62, 53],
   chillfurrow_farm: [61, 59],
   riverwood_mill: [57, 70],
@@ -88,7 +87,7 @@ const positions: Record<string, Point> = {
 
 // At province scale a capital also represents its hold's routes.
 const centers = new Map(
-  locations.filter((n) => n.kind === "capital").map((n) => [region(n).hold.id, n.id]),
+  skyrim.nodes.filter((n) => n.kind === "capital").map((n) => [region(n).hold.id, n.id]),
 );
 const overview = skyrim.edges
   .filter(
@@ -101,7 +100,10 @@ const overview = skyrim.edges
 const keep = `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
  <path d="M8.5 12V6L12 1l3.5 5v6H18V9h-1V5h1.6v1.6h1.3V5h1.6v1.6h1.2V5H24v4h-1v12h-8v-4a3 3 0 0 0-6 0v4H1V9H0V5h1.4v1.6h1.2V5h1.6v1.6h1.3V5H7v4H6v3zM11 7v3h2V7z" fill-rule="evenodd"/></svg>`;
 
-export function createMap(select: (id: string) => void, showRoutes: (open: boolean) => void) {
+export function createMap(
+  select: (id: string, focus?: boolean) => void,
+  showRoutes: (open: boolean) => void,
+) {
   const view = $("viewport"),
     land = $("land"),
     markers = $("markers"),
@@ -110,10 +112,15 @@ export function createMap(select: (id: string) => void, showRoutes: (open: boole
   const links = $<HTMLInputElement>("links"),
     labels = $<HTMLInputElement>("labels");
   const detail = $<HTMLInputElement>("detail");
-  const metro = createMetro(select, showRoutes, () => moved);
-  let schematic = false;
-  const atlasLayers = [land, markers, routes];
-  const layers = () => (schematic ? [metro.svg] : atlasLayers);
+  const travel = $<HTMLInputElement>("travel");
+  const lines = createRoutes(
+    (id) => select(id, true),
+    showRoutes,
+    () => moved,
+  );
+  const layers = [land, lines.svg, routes, markers];
+  let projection: ReturnType<typeof projectMetro> | undefined;
+  let scores = false;
   let scale = 1,
     dx = 0,
     dy = 0,
@@ -121,28 +128,36 @@ export function createMap(select: (id: string) => void, showRoutes: (open: boole
     height = 0;
   let selected = "",
     values: Record<string, number> = {};
-  const detailScale = () => Math.min(5, Math.max(1.75, 1280 / view.clientWidth, 950 / view.clientHeight));
+  // Both styles enter detail at the same zoom, regardless of toolbar position.
+  const detailScale = () => {
+    const available = $("atlas").clientHeight - $("map-key").offsetHeight;
+    return Math.min(5, Math.max(1.75, 1280 / view.clientWidth, 950 / available));
+  };
   const buttons = new Map<string, HTMLButtonElement>();
   for (const n of skyrim.nodes) {
     const b = document.createElement("button");
     b.className = `pin ${n.kind}`;
     b.dataset.id = n.id;
-    // Search and the ledger provide keyboard navigation without 77 tab stops.
-    b.tabIndex = -1;
+    // Tab through stops. Search and the ledger reach all individual economies.
+    if (isStop(n.id)) {
+      b.dataset.stop = n.id;
+      b.classList.add("station");
+      b.classList.toggle("interchange", interchange(n.id));
+    } else b.tabIndex = -1;
     const glyph = n.kind === "capital" ? keep : n.kind === "village" ? "" : emblem(n);
-    b.innerHTML = `<span>${glyph}</span><strong>${n.name}</strong>`;
+    b.innerHTML = `<span class="stop">${glyph}</span><strong><b>${n.name}</b><small class="station-score"></small></strong>`;
     b.onpointerenter = (ev) => {
       if (ev.pointerType === "touch" || pointers.size) return;
       const v = values[n.id];
       tip.innerHTML = `<b>${n.name}</b>${title(n.kind)} · ${v.toFixed(1)} · ${tierOf(v).label}`;
       tip.hidden = false;
       tip.style.left = `${clamp(dx + b.offsetLeft - tip.offsetWidth / 2, 6, view.clientWidth - tip.offsetWidth - 6)}px`;
-      const y = dy + b.offsetTop;
+      const y = view.offsetTop + dy + b.offsetTop;
       tip.style.top = `${y < 100 ? y + 28 : y - tip.offsetHeight - 30}px`;
     };
     b.onpointerleave = () => (tip.hidden = true);
-    b.onclick = () => {
-      if (!moved) select(n.id);
+    b.onclick = (ev) => {
+      if (!moved || ev.detail === 0) select(n.id);
     };
     buttons.set(n.id, b);
     markers.append(b);
@@ -153,6 +168,7 @@ export function createMap(select: (id: string) => void, showRoutes: (open: boole
   ).join("");
 
   function point(id: string): Point {
+    if (projection) return projection.point(id);
     const [x, y] = positions[id] ?? [node(id).x * 100, node(id).y * 100];
     return [(width * x) / 100, (height * y) / 100];
   }
@@ -160,18 +176,25 @@ export function createMap(select: (id: string) => void, showRoutes: (open: boole
     dx = clamp(dx, view.clientWidth - width, 0);
     dy = clamp(dy, view.clientHeight - height, 0);
     const transform = `translate(${dx}px,${dy}px)`;
-    for (const el of layers()) el.style.transform = transform;
+    for (const el of layers) el.style.transform = transform;
     tip.hidden = true;
   }
   // Place the selected label first. Keep labels clear of every visible hit target,
   // even when a long business name sits right beside a capital.
   function placeLabels() {
-    if (!labels.checked) return;
+    if (!labels.checked && !scores) return;
     type Box = [number, number, number, number];
     const occupied: Box[] = [];
-    if (scale === 1) {
+    if (projection && travel.checked) {
+      for (const p of projection.layout.badges) {
+        const [x, y] = projection.project(p);
+        const r = projection.compact ? 10 : 13;
+        occupied.push([x - r, y - r, x + r, y + r]);
+      }
+    }
+    if (!projection && scale === 1) {
       // The northern coast sits just below the search bar on short screens.
-      for (const tool of document.querySelectorAll<HTMLElement>(".map-tools, #legend, .zoom")) {
+      for (const tool of document.querySelectorAll<HTMLElement>(".map-tools, .zoom")) {
         const { offsetLeft: x, offsetTop: y, offsetWidth: w, offsetHeight: h } = tool;
         occupied.push([x, y, x + w, y + h]);
       }
@@ -180,44 +203,71 @@ export function createMap(select: (id: string) => void, showRoutes: (open: boole
     for (const [id, b] of buttons) {
       if (b.hidden) continue;
       const [x, y] = point(id);
-      const r = b.querySelector("span")!.offsetWidth / 2 + (id === selected ? 9 : 3);
+      const halo = id === selected ? (projection ? 5 : 7) : 1;
+      const r = b.querySelector("span")!.offsetWidth / 2 + halo;
       occupied.push([x - r, y - r, x + r, y + r]);
       const label = b.querySelector("strong")!;
       if (!label.hidden) {
-        const rank = id === selected ? 0 : node(id).kind === "capital" ? 1 : 2;
-        candidates.push({ label, rank, x, y, r, w: label.offsetWidth, h: label.offsetHeight });
+        const rank = id === selected ? 0 : node(id).kind === "capital" ? 1 : isStop(id) ? 2 : 3;
+        const score = label.querySelector("small")!;
+        candidates.push({
+          id,
+          label,
+          rank,
+          x,
+          y,
+          r,
+          w: label.offsetWidth,
+          h: label.offsetHeight,
+          scoreW: score.offsetWidth,
+          scoreH: score.offsetHeight,
+        });
       }
     }
-    for (const { label, rank, x, y, r, w, h } of candidates.sort((a, b) => a.rank - b.rank)) {
-      const gap = r + 5;
-      const options = [
-        [0, gap],
-        [0, -gap - h],
-        [gap + w / 2, -h / 2],
-        [-gap - w / 2, -h / 2],
-        [w / 3, gap],
-        [-w / 3, gap],
-        [w / 3, -gap - h],
-        [-w / 3, -gap - h],
-      ];
-      const spot = options.find(([ox, oy]) => {
-        const left = x + ox - w / 2,
-          top = y + oy;
-        return (
-          left >= 0 &&
-          left + w <= width &&
-          top >= 0 &&
-          top + h <= height &&
-          !occupied.some(
-            ([a, b, c, d]) => left < c + 3 && left + w > a - 3 && top < d + 2 && top + h > b - 2,
-          )
-        );
-      });
+    for (const candidate of candidates.sort((a, b) => a.rank - b.rank)) {
+      const { id, label, rank, x, y, r } = candidate;
+      const gap = r + (projection || width < 550 ? 3.5 : 5);
+      function findSpot(w: number, h: number) {
+        const options: Point[] = [];
+        if (projection && isStop(id)) options.push(projection.labelOffset(id, w, h, gap));
+        for (const d of [gap, gap + 7]) {
+          options.push([0, d], [0, -d - h]);
+          for (const offset of [-h / 2, -h, 0]) {
+            options.push([d + w / 2, offset], [-d - w / 2, offset]);
+          }
+          for (const offset of [w / 3, -w / 3, w / 2, -w / 2]) {
+            options.push([offset, d], [offset, -d - h]);
+          }
+        }
+        for (const p of options) p[0] = clamp(x + p[0], w / 2 + 2, width - w / 2 - 2) - x;
+        return options.find(([ox, oy]) => {
+          const left = x + ox - w / 2,
+            top = y + oy;
+          return (
+            left >= 0 &&
+            left + w <= width &&
+            top >= 0 &&
+            top + h <= height &&
+            !occupied.some(
+              ([a, b, c, d]) => left < c + 3 && left + w > a - 3 && top < d + 2 && top + h > b - 2,
+            )
+          );
+        });
+      }
+      let { w, h } = candidate;
+      let spot = findSpot(w, h);
+      // A score on its own can still fit between two nearby markers.
+      if (!spot && rank !== 0 && scores && labels.checked) {
+        w = candidate.scoreW;
+        h = candidate.scoreH;
+        spot = findSpot(w, h);
+        label.classList.add("score-only");
+      }
       if (!spot && rank !== 0) {
         label.hidden = true;
         continue;
       }
-      const [ox, oy] = spot ?? options[0];
+      const [ox, oy] = spot ?? [clamp(x, w / 2, width - w / 2) - x, y > height / 2 ? -gap - h : gap];
       label.style.left = `calc(50% + ${ox}px)`;
       label.style.top = `calc(50% + ${oy}px)`;
       occupied.push([x + ox - w / 2, y + oy, x + ox + w / 2, y + oy + h]);
@@ -225,13 +275,15 @@ export function createMap(select: (id: string) => void, showRoutes: (open: boole
   }
   function layout() {
     width = view.clientWidth * scale;
-    height = Math.max(view.clientHeight, schematic ? 0 : 400) * scale;
-    for (const el of layers()) {
+    height = view.clientHeight * scale;
+    if (!width || !height) return;
+    projection = land.hidden ? projectMetro(width, height, view.clientWidth) : undefined;
+    for (const el of layers) {
       el.style.width = `${width}px`;
       el.style.height = `${height}px`;
     }
-    if (schematic) metro.resize(width, height);
-    else drawAtlas();
+    lines.draw(point, projection);
+    drawAtlas();
     $<HTMLButtonElement>("plus").disabled = scale >= 5;
     $<HTMLButtonElement>("minus").disabled = scale <= 1;
     position();
@@ -239,20 +291,23 @@ export function createMap(select: (id: string) => void, showRoutes: (open: boole
   function drawAtlas() {
     const detailed = scale >= detailScale();
     detail.checked = detailed;
-    const small = width < 850 || height < 560;
+    view.classList.toggle("detailed", detailed);
+    view.classList.toggle("compact", !!projection?.compact);
+    view.classList.toggle("tight", !!projection && projection.unit < (projection.compact ? 0.85 : 0.8));
+    view.classList.toggle("no-labels", !labels.checked);
+    view.classList.toggle("show-scores", scores);
     for (const n of skyrim.nodes) {
       const b = buttons.get(n.id)!;
-      const major = n.kind === "capital",
-        village = n.kind === "village";
       const chosen = n.id === selected;
-      b.hidden = !(detailed || major || village || chosen);
+      b.hidden = !(detailed || isStop(n.id) || chosen);
       if (b.hidden) continue;
       const [x, y] = point(n.id);
       b.style.left = x + "px";
       b.style.top = y + "px";
       b.classList.toggle("selected", chosen);
-      b.querySelector("strong")!.hidden =
-        !labels.checked || !(chosen || major || (village && !small) || (width > 3200 && height > 2000));
+      const label = b.querySelector("strong")!;
+      label.hidden = !labels.checked && !scores;
+      label.classList.remove("score-only");
     }
     placeLabels();
     routes.innerHTML = !links.checked
@@ -261,7 +316,7 @@ export function createMap(select: (id: string) => void, showRoutes: (open: boole
           .map((e) => {
             const [x, y] = point(e.a),
               [u, v] = point(e.b);
-            const bend = detailed ? 0.035 : 0.09;
+            const bend = detailed ? 0.035 : projection ? 0.16 : 0.09;
             const path = `M${x},${y} Q${(x + u) / 2 + (y - v) * bend},${(y + v) / 2 + (u - x) * bend} ${u},${v}`;
             const type = e.sign === -1 ? "hostile" : e.a === selected || e.b === selected ? "lit" : "";
             return `<path class="${type}" d="${path}"/>`;
@@ -269,7 +324,7 @@ export function createMap(select: (id: string) => void, showRoutes: (open: boole
           .join("");
   }
   function center(id: string) {
-    const [x, y] = schematic ? metro.point(id, width, height) : point(id);
+    const [x, y] = point(id);
     dx = view.clientWidth / 2 - x;
     dy = view.clientHeight / 2 - y;
     position();
@@ -290,6 +345,15 @@ export function createMap(select: (id: string) => void, showRoutes: (open: boole
   $("minus").onclick = () => zoom(scale / 1.45);
   $("fit").onclick = fit;
   for (const field of [links, labels]) field.onchange = layout;
+  travel.onchange = () => {
+    if (!travel.checked) lines.clear();
+    layout();
+  };
+  $("scores").onclick = () => {
+    scores = !scores;
+    $("scores").setAttribute("aria-pressed", String(scores));
+    layout();
+  };
   detail.onchange = () => {
     scale = detail.checked ? detailScale() : 1;
     layout();
@@ -298,11 +362,7 @@ export function createMap(select: (id: string) => void, showRoutes: (open: boole
   view.onwheel = (ev) => {
     ev.preventDefault();
     const box = view.getBoundingClientRect();
-    zoom(
-      scale * Math.exp(-clamp(ev.deltaY, -200, 200) * 0.002),
-      ev.clientX - box.left,
-      ev.clientY - box.top,
-    );
+    zoom(scale * Math.exp(-clamp(ev.deltaY, -200, 200) * 0.002), ev.clientX - box.left, ev.clientY - box.top);
   };
   const pointers = new Map<number, Point>();
   let moved = false,
@@ -317,6 +377,11 @@ export function createMap(select: (id: string) => void, showRoutes: (open: boole
     pointers.set(ev.pointerId, start);
     moved = pointers.size > 1;
     (ev.target as Element).setPointerCapture(ev.pointerId);
+    // The rail paths are redrawn during a pinch. Keep both pointers on the
+    // viewport for the rest of this gesture, even if it started on a path.
+    if (pointers.size === 2) {
+      for (const id of pointers.keys()) view.setPointerCapture(id);
+    }
   };
   view.onpointermove = (ev) => {
     const prev = pointers.get(ev.pointerId);
@@ -347,32 +412,44 @@ export function createMap(select: (id: string) => void, showRoutes: (open: boole
   document.fonts.ready.then(layout);
   return {
     fit,
-    clearLine: metro.clear,
+    clearLine: lines.clear,
     switchView(useMetro: boolean) {
-      schematic = useMetro;
-      document.documentElement.classList.toggle("metro", schematic);
-      for (const el of atlasLayers) el.toggleAttribute("hidden", schematic);
-      metro.svg.toggleAttribute("hidden", !schematic);
-      $("line-key").hidden = $("scores").hidden = !schematic;
-      metro.clear();
-      fit();
+      // Keep a panned map anchored to the same economy across projections.
+      let anchor = selected,
+        nearest = Infinity;
+      for (const [id, button] of buttons) {
+        if (button.hidden) continue;
+        const [x, y] = point(id);
+        const distance = Math.hypot(dx + x - view.clientWidth / 2, dy + y - view.clientHeight / 2);
+        if (distance < nearest) {
+          anchor = id;
+          nearest = distance;
+        }
+      }
+      const [x, y] = point(anchor);
+      const u = (x + dx) / view.clientWidth,
+        v = (y + dy) / view.clientHeight;
+      document.documentElement.classList.toggle("metro", useMetro);
+      land.hidden = useMetro;
+      layout();
+      const [a, b] = point(anchor);
+      dx = u * view.clientWidth - a;
+      dy = v * view.clientHeight - b;
+      position();
     },
     render(id: string, current: Record<string, number>, focus = false) {
       values = current;
-      if (schematic) {
-        selected = id;
-        metro.render(id, current);
-        if (focus) center(id);
-        return;
-      }
+      lines.render(id, current);
       for (const [key, b] of buttons) {
+        const value = values[key].toFixed(1);
         b.style.setProperty("--tone", tone(values[key]));
-        b.setAttribute("aria-label", `${node(key).name}, ${values[key].toFixed(1)}`);
+        b.setAttribute("aria-label", `${node(key).name}, prosperity ${value}`);
+        b.querySelector(".station-score")!.textContent = value;
       }
       tip.hidden = true;
       const changed = id !== selected;
       selected = id;
-      if (focus && !locations.some((n) => n.id === id)) scale = Math.max(2.2, detailScale(), scale);
+      if (focus && !isStop(id)) scale = Math.max(2.2, detailScale(), scale);
       if (changed || focus) layout();
       if (focus) center(id);
     },

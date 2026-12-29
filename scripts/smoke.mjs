@@ -2,6 +2,7 @@ import { tick, createState, tierOf, TIERS, clamp } from "../src/core/engine.ts";
 import { mulberry32 } from "../src/core/rng.ts";
 import { skyrim, narratives } from "../src/data/skyrim.ts";
 import { corridors, stations, stationAssignments } from "../src/data/corridors.ts";
+import { wide, narrow } from "../src/data/metro-layout.ts";
 
 let failed = 0;
 function check(name, cond, detail = "") {
@@ -17,6 +18,15 @@ function check(name, cond, detail = "") {
 const ids = new Set(skyrim.nodes.map((n) => n.id));
 check("node ids are unique", ids.size === skyrim.nodes.length);
 check("metro stops are simulated economies", stations.every((id) => ids.has(id)));
+for (const [name, layout] of Object.entries({ wide, narrow })) {
+  const points = skyrim.nodes.map(({ id }) => layout.markers[id]);
+  check(`${name} Metro places every economy on the diagram`, points.every((p) =>
+    p && p[0] > 0 && p[0] < layout.width &&
+    (layout === wide ? p[1] > 34 && p[1] < 590 : p[1] > 0 && p[1] < 600)));
+  check(`${name} Metro gives every economy its own marker`,
+    new Set(points.map((p) => p?.slice(0, 2).join(","))).size === ids.size);
+  check(`${name} Metro has a badge for every corridor`, layout.badges.length === corridors.length);
+}
 check("each corridor has distinct stops", corridors.every(({ stops }) =>
   stops.length > 1 && new Set(stops).size === stops.length));
 const assignments = stationAssignments(skyrim);

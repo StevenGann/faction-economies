@@ -26,7 +26,7 @@ for (const i of document.querySelectorAll<HTMLElement>("i[data-icon]")) {
 }
 let metroMode = false;
 const atlas = createMap(
-  (id) => choose(id, false),
+  (id, focus = false) => choose(id, focus),
   (open) => {
     if (open || !mobile.matches) $("inspector").hidden = false;
     showTab("itinerary");
@@ -80,7 +80,7 @@ function reset() {
   selected = "whiterun";
   $("inspector").hidden = mobile.matches;
   atlas.clearLine();
-  showTab(metroMode ? "itinerary" : "neighbors");
+  showTab("neighbors");
   atlas.fit();
   refresh(true);
 }
@@ -245,23 +245,19 @@ document.addEventListener("keydown", (ev) => {
   }
 });
 function switchMap(metro: boolean) {
-  if (mobile.matches) $("inspector").hidden = true;
   closeTools();
   if (metroMode === metro) {
+    if (mobile.matches) $("inspector").hidden = true;
     atlas.fit();
     return;
   }
   metroMode = metro;
-  query.placeholder = metro ? "Search" : "Search the map";
   for (const id of ["view-map", "view-metro"]) {
     const active = (id === "view-metro") === metro;
     $(id).classList.toggle("current", active);
     $(id).setAttribute("aria-pressed", String(active));
   }
-  $("itinerary").hidden = !metro;
   atlas.switchView(metro);
-  showTab(metro ? "itinerary" : "neighbors");
-  refresh(true);
 }
 $("view-map").onclick = () => switchMap(false);
 $("view-metro").onclick = () => switchMap(true);

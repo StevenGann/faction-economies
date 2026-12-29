@@ -63,7 +63,7 @@
   border-color: #cdd6e2;
   color: var(--ink);
 }
-.metro :is(button:not(.primary, #play):hover, .symbol, #dismiss) {
+.metro :is(button:not(.primary, #play, .pin, #scores[aria-pressed="true"]):hover, .symbol, #dismiss) {
   background: #eef4fb;
   color: var(--gold);
   border-color: var(--line);
@@ -71,15 +71,10 @@
 .metro .symbol {
   color: #476585;
 }
-.metro #scene {
-  background: none !important;
-  min-height: 0;
-  padding: 30px var(--gutter) 15px;
+.metro #scene::before {
+  background: linear-gradient(180deg, #fff0 7%, #ffffffde 58%, var(--panel) 92%);
 }
-.metro #scene::before,
 .metro .compass,
-.metro .layer-tool,
-.metro #legend,
 .metro #viewport::after {
   display: none;
 }
@@ -99,17 +94,22 @@
 .metro #meter::after {
   background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 2px), white 0 10%);
 }
-.metro .tabs {
-  gap: 0;
-  justify-content: space-between;
-}
-.metro .tabs button {
-  gap: 6px;
-}
 .metro #plot path {
   stroke: #dee6ef;
 }
-.metro :is(dialog, select, input[type="number"], #notice, .search, .floating, .zoom button, #scores) {
+.metro
+  :is(
+    dialog,
+    select,
+    input[type="number"],
+    #notice,
+    .search,
+    .floating,
+    .zoom button,
+    #tip,
+    #layers,
+    #scores
+  ) {
   background: white;
   border-color: #cbd6e3;
   color: var(--ink);
@@ -135,13 +135,10 @@
 .metro #atlas {
   background: #f7f9fc;
   --top: calc(var(--gutter) + 50px);
-  --bottom: 75px;
   --sea: #d6ecf9;
 }
 .metro #viewport {
   top: var(--top);
-  bottom: var(--bottom);
-  overflow: visible;
 }
 .metro #atlas::before {
   content: "";
@@ -151,14 +148,13 @@
   background: var(--sea);
 }
 #scores {
-  border: 1px solid;
   border-radius: 7px;
   padding: 0 14px;
   font-size: 13px;
 }
-.metro #scores[aria-pressed="true"] {
-  background: #135dcc;
-  color: white;
+#scores[aria-pressed="true"] {
+  background: var(--gold);
+  color: var(--bg);
   border-color: transparent;
 }
 .metro .zoom {
@@ -180,6 +176,7 @@
   position: absolute;
   inset: 0;
   overflow: visible;
+  pointer-events: none;
   font:
     500 16px Inter,
     sans-serif;
@@ -205,10 +202,156 @@
   fill: #657486;
   font-style: italic;
 }
-.track,
-.station {
+.track {
+  pointer-events: visiblePainted;
   cursor: pointer;
   transition: opacity 0.16s;
+}
+:root:not(.metro) .track:not(:hover):not(.muted) {
+  opacity: 0.55;
+}
+:root:not(.metro) .rail {
+  stroke-width: 4;
+}
+:root:not(.metro) .track:hover .rail {
+  stroke-width: 6;
+}
+#atlas:has(#line-key [aria-pressed="true"]) #routes {
+  opacity: 0.22;
+}
+#atlas:has(#line-key [aria-pressed="true"]) .track:not(.muted) {
+  opacity: 1;
+}
+#atlas:has(#line-key [aria-pressed="true"]) .track:not(.muted) .rail {
+  stroke-width: 7;
+}
+.metro .detailed .track:not(:hover):not(.muted) {
+  opacity: 0.5;
+}
+.metro #routes {
+  filter: none;
+  stroke: #53759891;
+  stroke-width: 1.4;
+  stroke-dasharray: 3 5;
+}
+.metro #routes .lit {
+  stroke: #1757b4;
+  stroke-width: 2;
+}
+.metro #routes .hostile {
+  stroke: #c02d49;
+}
+.metro .pin span {
+  width: 26px;
+  height: 26px;
+  background: white;
+  box-shadow:
+    0 0 0 2px white,
+    0 2px 4px #283c5430;
+  border: 1.5px solid var(--tone);
+  color: var(--tone);
+  transform: none;
+}
+.metro .pin.station,
+.metro .pin.capital {
+  width: 30px;
+  height: 30px;
+}
+.metro .station .stop {
+  width: 16px;
+  height: 16px;
+  border: 2.5px solid #162940;
+  border-radius: 50%;
+  box-shadow: none;
+}
+.metro .station .stop svg,
+.metro .station .stop::before {
+  display: none;
+}
+.metro .station .stop::after {
+  content: "";
+  display: block;
+  position: static;
+  transform: none;
+  background: var(--tone);
+  height: 58%;
+  width: 58%;
+  border-radius: 50%;
+}
+.metro .interchange .stop {
+  width: 23px;
+  height: 23px;
+}
+.metro .pin:is(.selected, :hover, :focus-visible) span {
+  box-shadow:
+    0 0 0 2px white,
+    0 0 0 5px var(--gold);
+  border-color: var(--gold);
+}
+.metro .pin strong {
+  color: var(--ink);
+  font:
+    550 14px/1.15 Inter,
+    sans-serif;
+  letter-spacing: -0.02em;
+  text-shadow:
+    0 1px 2px #fff,
+    0 0 3px white,
+    0 0 5px #fff;
+}
+.metro .pin.capital strong {
+  font-size: 18px;
+  font-weight: 750;
+}
+.metro .pin:is(.selected, :hover, :focus-visible) strong {
+  color: #044fc9;
+  font-weight: 750;
+}
+.metro .compact:not(.detailed) .pin strong {
+  font-size: 11px;
+}
+.metro .compact:not(.detailed) .pin.capital strong {
+  font-size: 13px;
+}
+.metro .compact:not(.detailed) .station .stop {
+  width: 12px;
+  height: 12px;
+  border-width: 2px;
+}
+.metro .compact:not(.detailed) .interchange .stop {
+  width: 16px;
+  height: 16px;
+}
+.metro .compact:not(.detailed) [data-id="darkwater_crossing"] strong,
+:root:not(.metro) #viewport:not(.detailed) [data-id="soljunds_sinkhole"] strong {
+  white-space: normal;
+  width: max-content;
+  max-width: 7em;
+}
+.metro .compact:not(.detailed) .station-score {
+  font-size: 11px;
+}
+.metro .pin .station-score {
+  font-size: 14px;
+}
+.metro .tight .pin strong,
+.metro .tight .pin .station-score {
+  font-size: 12px;
+}
+.metro .tight .pin.capital strong {
+  font-size: 15px;
+}
+.metro .tight.compact .pin strong,
+.metro .tight.compact .pin .station-score {
+  font-size: 10px;
+}
+.metro .tight.compact .pin.capital strong {
+  font-size: 12px;
+}
+.metro .pin strong b,
+.metro .pin strong small {
+  -webkit-text-stroke: 4px #f7f9fc;
+  paint-order: stroke fill;
 }
 .track path {
   fill: none;
@@ -246,66 +389,11 @@
 .track.muted {
   opacity: 0.14;
 }
-.station.muted {
+.pin.muted:not(:hover, :focus-visible, .selected) {
   opacity: 0.42;
 }
-.station .stop {
-  fill: white;
-  stroke: #172638;
-  stroke-width: 3;
-}
-.station .touch {
-  fill: transparent;
-}
-.station .center,
-.station .focus {
-  fill: transparent;
-}
-.station.here .focus,
-.station:focus-visible .focus,
-.station:hover .focus {
-  stroke: #155de3;
-  stroke-width: 3;
-  fill: white;
-}
-.station.here .center {
-  fill: #155de3;
-}
-.station.here .stop {
-  stroke: #155de3;
-}
-.station text {
-  paint-order: stroke fill;
-  stroke: #f7f9fc;
-  stroke-linejoin: round;
-  stroke-width: 5;
-  letter-spacing: -0.02em;
-  font-weight: 550;
-}
-.station.capital text {
-  font-weight: 750;
-  font-size: 20px;
-}
-.station.here text,
-.station:hover text,
-.station:focus-visible text {
-  fill: #044fc9;
-  font-weight: 750;
-}
-.station.muted:hover,
 .track.muted:hover {
   opacity: 1;
-}
-#metro-map .station-score {
-  font-size: 15px;
-  font-weight: 700;
-  display: none;
-}
-#metro-map.show-scores .station-score {
-  display: block;
-}
-#metro-map.compact {
-  font-size: 11px;
 }
 .compact :is(.landmark, .sea-name) {
   font-size: 10px;
@@ -319,29 +407,13 @@
 .compact .track text {
   font-size: 11px;
 }
-.compact .station .stop,
-.compact .station.here .focus {
-  stroke-width: 2;
-}
-.compact .station.capital text {
-  font-size: 13px;
-}
-.compact .station text {
-  stroke-width: 3;
-}
-#metro-map.compact .station-score {
-  font-size: 11px;
-}
 #line-key {
-  position: absolute;
-  inset: auto 0 0;
-  height: var(--bottom);
   display: flex;
   align-items: center;
   justify-content: space-evenly;
   padding: 0 8px;
-  border-top: 1px solid var(--line);
-  background: white;
+  min-height: 0;
+  flex: 1;
 }
 #line-key button {
   font-size: 12px;
@@ -366,7 +438,7 @@
   opacity: 0.56;
 }
 #line-key button[aria-pressed="true"] {
-  background: #eaf1fc;
+  background: var(--raised);
 }
 #line-list {
   flex: 1;
@@ -398,7 +470,7 @@
 .line-stop i {
   width: 14px;
   height: 14px;
-  background: white;
+  background: var(--panel);
   border: 2px solid var(--route);
   border-radius: 50%;
   margin-left: 5px;
@@ -424,7 +496,7 @@
 }
 .line-stop.here i {
   background: var(--route);
-  box-shadow: inset 0 0 0 2px white;
+  box-shadow: inset 0 0 0 2px var(--panel);
 }
 .line-stop .points,
 .line-head svg {
@@ -445,9 +517,22 @@
 }
 @media (max-width: 1250px) {
   #line-key button {
-    flex-direction: column;
     font-size: 11px;
     gap: 4px;
+  }
+}
+@media (max-width: 1120px) {
+  #line-key span,
+  #layers span,
+  #layers svg:last-child,
+  #scores span {
+    display: none;
+  }
+  .map-tools {
+    gap: 6px;
+  }
+  .metro #finder .search {
+    width: clamp(170px, 22vw, 235px);
   }
 }
 @media (max-width: 1000px) {
@@ -457,8 +542,7 @@
   nav button {
     gap: 5px;
   }
-  .metro .tabs svg,
-  .metro #count {
+  .tabs svg {
     display: none;
   }
 }
@@ -479,10 +563,10 @@
   }
 }
 @media (max-width: 800px) {
-  .metro #atlas {
-    --bottom: 63px;
+  #atlas {
+    --bottom: 68px;
   }
-  .metro #atlas:has(#line-info:not([hidden])) #viewport {
+  #atlas:has(#line-info:not([hidden])) #viewport {
     bottom: calc(var(--bottom) + 34px);
   }
   #line-key button {
@@ -494,36 +578,41 @@
     right: calc(var(--gutter) + 120px);
     gap: 6px;
   }
-  #scores {
+  .metro #finder .search {
+    width: 100%;
+  }
+  .map-tools .layer-tool {
+    position: static;
+  }
+  #filters {
+    top: 100%;
+    margin-top: 8px;
+    left: 0;
+    right: auto;
+  }
+  .map-tools #layers,
+  .map-tools #scores {
     padding: 0 10px;
-  }
-  #scores span,
-  #line-key span {
-    display: none;
-  }
-  .metro #atlas {
-    --bottom: 52px;
   }
   #line-key .line-number {
     width: 29px;
     height: 29px;
-  }
-  .metro #query {
-    font-size: 16px;
   }
   .metro #query::placeholder {
     font-size: 12px;
   }
 }
 @media (max-height: 600px) {
+  #atlas {
+    --bottom: 58px;
+  }
   .metro #atlas {
     --top: 53px;
-    --bottom: 42px;
   }
   #line-key span {
     display: none;
   }
-  .metro .map-tools,
+  .map-tools,
   .metro .zoom {
     top: 6px;
   }
@@ -534,11 +623,6 @@
 .metro input::placeholder {
   color: #647488;
 }
-@media (max-width: 950px) {
-  .metro #scores span {
-    display: none;
-  }
-}
 @media (max-width: 370px) {
   .metro #query::placeholder {
     font-size: 11px;
@@ -546,6 +630,9 @@
   .metro .search {
     gap: 4px;
     padding-inline: 9px;
+  }
+  .metro .search svg {
+    display: none;
   }
   .metro #scores {
     padding: 0 8px;
@@ -563,8 +650,10 @@
     position: absolute;
     display: flex;
     bottom: calc(var(--bottom) + 3px);
-    left: 12px;
-    background: white;
+    left: 50%;
+    transform: translateX(-50%);
+    white-space: nowrap;
+    background: var(--panel);
     border: 1px solid var(--line);
     padding: 6px;
     border-radius: 6px;

@@ -26,12 +26,15 @@ npm run smoke      # headless model checks, no browser needed
 
 ## What you can do on the page
 
-- **World Map** shows capitals and villages. Drag to pan, pinch or scroll to zoom, or
-  enable Local detail in Layers. At province scale, capitals represent their holds'
-  trade routes. Local detail shows all 77 nodes and their actual connections.
-- **Metro** switches to a schematic of seven travel corridors serving 21 stops. Switch
-  views without interrupting the run or changing your selection. Select a line to see
-  its stops in order and their mean prosperity. Toggle **Prosperity** to see live scores.
+- **World Map** and **Metro** show the same economies on terrain or a transit diagram.
+  Switch styles while keeping the selected economy, inspector tab, zoom, layers and run.
+  Drag to pan, pinch or scroll to zoom, and toggle **Prosperity** to see live scores.
+- **Layers** controls place names, travel lines and economic connections independently.
+  At province scale, capitals represent their holds' trade links. Zoom in or enable
+  **Local detail** to see all 77 economies and their 117 links. Dashed lines show
+  trade and red dashes show predation.
+- **Routes** lists the travel lines serving the selected economy. Select one of the
+  seven numbered lines to see its stops in order and their mean prosperity.
   On small screens, tap the highlighted line's name to open the stop list.
 - **Search** with `/` or select a marker to see prosperity, follow connections and
   chart up to a year of history. The **Ledger** filters by kind and sorts by name,
@@ -53,8 +56,8 @@ The Metro diagram takes inspiration from the 2015 *Skyrim Metro System Map* by
 Atelier Cartographica. Its [corridors](src/data/corridors.ts) show possible paths
 between markets. Direct economic links and their weights still come from
 [the simulation graph](src/data/skyrim.ts). Labyrinthian is a landmark only.
-Businesses and factions without their own stop use a nearby station for navigation
-and retain their own prosperity scores.
+Businesses and factions without a stop use a nearby station for route information.
+They have their own selectable markers and scores in both styles.
 
 ## First-pass caveats
 

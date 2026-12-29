@@ -1,6 +1,6 @@
 ﻿import type { WorldSpec } from "../core/types.ts";
 
-// Travel itineraries for the schematic only. Joining two stops does not add a
+// Travel itineraries for both map styles. Joining two stops does not add a
 // simulation edge or change the weight of an existing trade relationship.
 export const corridors = [
   {
@@ -31,7 +31,8 @@ export const corridors = [
 export const stations = [...new Set(corridors.flatMap((line) => line.stops))];
 
 // A local shop uses its settlement's stop. A hold uses its capital.
-// Regional factions and camps get a geographic reference, never a new station.
+// These assignments are only for the Routes tab and line highlighting.
+// Each economy has a separate position in both map layouts.
 export function stationAssignments(world: WorldSpec) {
   const stops = world.nodes.filter((n) => stations.includes(n.id));
   const capitals = stops.filter((n) => n.kind === "capital");
