@@ -1,429 +1,380 @@
+﻿import "@fontsource/lora/latin-500.css";
 import "./style.css";
-import { tick, createState, tierOf, clamp } from "./core/engine.ts";
+import { tick, createState, tierOf } from "./core/engine.ts";
 import type { EventSpec, NodeSpec } from "./core/types.ts";
 import { mulberry32 } from "./core/rng.ts";
-import { skyrim, narratives } from "./data/skyrim.ts";
+import { skyrim as world, narratives } from "./data/skyrim.ts";
+import { $, emblem, icon, neighbors, node, region, title, tone } from "./ui.ts";
+import { createMap } from "./atlas.ts";
 
-const world = skyrim;
 const SEED = 20261228;
-
-const $ = <T extends HTMLElement>(id: string): T =>
-  document.getElementById(id) as T;
-
+const active = new Set<string>();
+const history: Record<string, number[]> = {};
+const records: string[] = [];
 let rng = mulberry32(SEED);
 let state = createState(world);
-let history: Record<string, number[]> = {};
 let selected = "whiterun";
-const active = new Set<string>();
-let noise = world.noise;
-let relaxScale = 1;
-
-const RADIUS: Record<string, number> = {
-  hold: 7.5,
-  capital: 8.5,
-  village: 5.2,
-  business: 3.6,
-  guild: 6.4,
-  faction: 6.4,
-  bandit: 3.4,
-  forsworn: 4.6,
-};
-
-const LABELLED = new Set(["hold", "capital", "guild", "faction"]);
-
-function initHistory(): void {
-  history = {};
-  for (const n of world.nodes) history[n.id] = [state.values[n.id]];
+let timer: number | undefined;
+let noticeTimer: number;
+const input = (id: string) => $<HTMLInputElement>(id);
+const dialog = document.querySelector("dialog")!;
+const format = (v: number) => (v > 0 ? "+" : "") + v.toFixed(1);
+const mobile = window.matchMedia("(max-width: 800px)");
+for (const i of document.querySelectorAll<HTMLElement>("i[data-icon]")) {
+  i.outerHTML = icon(i.dataset.icon as Parameters<typeof icon>[0]);
 }
-initHistory();
+const atlas = createMap((id) => choose(id, false));
 
-function activeNarratives() {
-  return narratives.filter((x) => active.has(x.id));
+function record(message: string) {
+  records.unshift(`<li><b>Day ${state.day}</b>${message}</li>`);
+}
+function notify(message: string) {
+  $("notice").textContent = message;
+  $("notice").hidden = false;
+  clearTimeout(noticeTimer);
+  noticeTimer = window.setTimeout(() => ($("notice").hidden = true), 3000);
 }
 
-function step(days: number, events: EventSpec[] = []): void {
-  for (let i = 0; i < days; i += 1) {
-    state = tick(world, state, {
-      rng,
-      events: i === 0 ? events : [],
-      narratives: activeNarratives(),
-      noise,
-      relaxScale,
-    });
+function step(days: number, events: EventSpec[] = []) {
+  const options = {
+    rng,
+    narratives: narratives.filter((n) => active.has(n.id)),
+    noise: input("noise").valueAsNumber,
+    relaxScale: input("relax").valueAsNumber,
+  };
+  for (let i = 0; i < days; i++) {
+    state = tick(world, state, { ...options, events: i === 0 ? events : [] });
     for (const n of world.nodes) history[n.id].push(state.values[n.id]);
   }
   refresh();
 }
 
-function reset(): void {
+function play(run: boolean) {
+  clearInterval(timer);
+  timer = run ? window.setInterval(() => step(1), 1000) : undefined;
+  $("play").innerHTML = icon(run ? "pause" : "play");
+  $("play").title = run ? "Pause" : "Play one day per second";
+  $("play").setAttribute("aria-label", $("play").title);
+}
+
+function reset() {
+  play(false);
   rng = mulberry32(SEED);
   state = createState(world);
   active.clear();
-  initHistory();
-  for (const box of document.querySelectorAll<HTMLInputElement>("#narratives input")) {
-    box.checked = false;
-  }
-  refresh();
+  records.length = 0;
+  $("active").hidden = $("notice").hidden = true;
+  for (const box of document.querySelectorAll<HTMLInputElement>("#stories input")) box.checked = false;
+  for (const n of world.nodes) history[n.id] = [state.values[n.id]];
+  defaults();
+  input("delta").value = "6";
+  input("delta").setCustomValidity("");
+  selected = "whiterun";
+  $("inspector").hidden = mobile.matches;
+  showHistory(false);
+  atlas.fit();
+  refresh(true);
+}
+$("play").onclick = () => play(timer === undefined);
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) play(false);
+});
+for (const b of document.querySelectorAll<HTMLButtonElement>("[data-days]")) {
+  b.onclick = () => {
+    play(false);
+    step(Number(b.dataset.days));
+  };
 }
 
-// ---------------------------------------------------------------------------
-// Panels
-// ---------------------------------------------------------------------------
-
-const evNode = $<HTMLSelectElement>("ev-node");
-const evDelta = $<HTMLInputElement>("ev-delta");
-const evLog = $<HTMLUListElement>("ev-log");
-const selName = $<HTMLElement>("sel-name");
-const selKind = $<HTMLElement>("sel-kind");
-const selValue = $<HTMLElement>("sel-value");
-const movers = $<HTMLUListElement>("movers");
-const dayLabel = $<HTMLElement>("day");
-const tip = $<HTMLDivElement>("tip");
-
-function fillNodeSelect(): void {
-  const kinds: Array<NodeSpec["kind"]> = [
-    "hold",
-    "capital",
-    "village",
-    "business",
-    "guild",
-    "faction",
-    "bandit",
-    "forsworn",
-  ];
-  for (const kind of kinds) {
-    const group = document.createElement("optgroup");
-    group.label = kind;
-    for (const n of world.nodes.filter((x) => x.kind === kind)) {
-      const opt = document.createElement("option");
-      opt.value = n.id;
-      opt.textContent = n.name;
-      group.appendChild(opt);
-    }
-    evNode.appendChild(group);
-  }
-  evNode.value = "belethors";
-}
-
-function buildNarratives(): void {
-  const host = $<HTMLDivElement>("narratives");
-  for (const na of narratives) {
-    const label = document.createElement("label");
-    const box = document.createElement("input");
-    box.type = "checkbox";
-    box.addEventListener("change", () => {
-      if (box.checked) active.add(na.id);
-      else active.delete(na.id);
-    });
-    const text = document.createElement("span");
-    text.textContent = na.label;
-    label.append(box, text);
-    host.appendChild(label);
-  }
-}
-
-function updatePanel(): void {
-  const n = world.nodes.find((x) => x.id === selected);
-  if (!n) return;
+// All names and descriptions rendered as markup are authored in the world data.
+function row(n: NodeSpec, extra = icon("right"), subtitle = title(n.kind)) {
   const v = state.values[n.id];
-  const t = tierOf(v);
-  selName.textContent = n.name;
-  selKind.textContent = `${n.kind} · resting ${n.resting}${n.pinned ? " · pinned source" : ""}`;
-  selValue.textContent = `${v.toFixed(1)} · ${t.label}`;
-  drawChart();
-  updateMovers();
-  dayLabel.textContent = `Day ${state.day}`;
+  return `<button class="row" data-id="${n.id}">
+    <span class="symbol">${emblem(n)}</span><span class="row-name">${n.name}<small>${subtitle}</small></span>
+    <span class="points" style="--tone:${tone(v)}">${v.toFixed(1)}</span>${extra}</button>`;
+}
+function choose(id: string, focus = true) {
+  if (dialog.open) dialog.close();
+  closeTools();
+  selected = id;
+  $("inspector").hidden = false;
+  $("inspector").scrollTop = 0;
+  $("connections").scrollTop = 0;
+  refresh(focus);
+}
+function refresh(focus = false) {
+  $("day").textContent = `Day ${state.day}`;
+  const total = Object.values(state.values).reduce((a, b) => a + b, 0);
+  $("mean").textContent = (total / world.nodes.length).toFixed(1);
+  atlas.render(selected, state.values, focus);
+  const n = node(selected),
+    v = state.values[selected];
+  const { capital, hold } = region(n);
+  $("scene").style.backgroundImage = `url("${import.meta.env.BASE_URL}art/${capital.id}.webp")`;
+  $("name").textContent = n.name;
+  $("name").classList.toggle("long", n.name.length > 16);
+  $("kind").innerHTML =
+    `${emblem(n)} ${title(n.kind)}${n.kind === "hold" ? "" : " <span>·</span> " + hold.name}`;
+  $("inspector").style.setProperty("--tone", tone(v));
+  $("value").textContent = v.toFixed(1);
+  $("tier").textContent = title(tierOf(v).label);
+  $("rest").textContent = n.pinned ? "Fixed source" : `Resting ${n.resting}`;
+  $("meter").firstElementChild!.setAttribute("style", `width:${v}%`);
+  const adjacent = neighbors(n.id).sort((a, b) => b.strength - a.strength);
+  $("count").textContent = String(adjacent.length);
+  const list = $("connections");
+  if (list.dataset.id !== selected) {
+    list.dataset.id = selected;
+    list.innerHTML = adjacent
+      .map((e) =>
+        row(e.other, icon("right"), `${title(e.other.kind)} · ${e.sign > 0 ? "Trade" : "Predation"}`),
+      )
+      .join("");
+  } else updatePoints(list);
+  if (!$("history").hidden) plot();
+  if (!$("results").hidden) updatePoints($("results"));
 }
 
-function updateMovers(): void {
-  const rows: Array<[string, number]> = [];
-  for (const n of world.nodes) {
-    const h = history[n.id];
-    const past = h[Math.max(0, h.length - 8)];
-    rows.push([n.id, h[h.length - 1] - past]);
+function updatePoints(list: HTMLElement) {
+  for (const b of list.querySelectorAll<HTMLElement>(".row")) {
+    const val = state.values[b.dataset.id!];
+    const points = b.querySelector<HTMLElement>(".points")!;
+    points.textContent = val.toFixed(1);
+    points.style.setProperty("--tone", tone(val));
   }
-  rows.sort((a, b) => b[1] - a[1]);
-  const top = rows.slice(0, 4);
-  const bottom = rows.slice(-4).reverse();
-  movers.innerHTML = "";
-  for (const [id, delta] of [...top, ...bottom]) {
-    const n = world.nodes.find((x) => x.id === id)!;
-    const li = document.createElement("li");
-    const name = document.createElement("span");
-    name.textContent = n.name;
-    const val = document.createElement("span");
-    val.className = delta >= 0 ? "up" : "down";
-    val.textContent = `${delta >= 0 ? "+" : "−"}${Math.abs(delta).toFixed(1)}`;
-    li.append(name, val);
-    li.addEventListener("click", () => {
-      selected = id;
-      updatePanel();
-      draw();
-    });
-    movers.appendChild(li);
+}
+
+function plot() {
+  const period = Number($<HTMLSelectElement>("period").value);
+  const series = history[selected].slice(-period - 1);
+  const start = state.day - series.length + 1;
+  const end = series.length - 1;
+  if (!end) {
+    $("plot").innerHTML = `<p>Advance one day to start the chart.</p>`;
+    $("summary").textContent = "";
+    return;
   }
+  const lo = Math.max(0, Math.floor(Math.min(...series)) - 2);
+  const hi = Math.min(100, Math.ceil(Math.max(...series)) + 2);
+  const points = series
+    .map((v, i) => `${32 + (i / end) * 255},${12 + (108 * (hi - v)) / (hi - lo)}`)
+    .join(" ");
+  $("plot").innerHTML =
+    `<svg viewBox="0 0 292 147" aria-label="Prosperity from day ${start} to day ${state.day}">
+    ${[hi, (lo + hi) / 2, lo].map((v, i) => `<path d="M32 ${12 + i * 54}h255" stroke="#39434b"/><text x="0" y="${16 + i * 54}">${v}</text>`).join("")}
+    <polygon points="32,120 ${points} 287,120" fill="var(--tone)" opacity=".1"/>
+    <polyline points="${points}" fill="none" stroke="var(--tone)" stroke-width="1.8"/>
+    <text x="32" y="142">Day ${start}</text><text x="287" y="142" text-anchor="end">Day ${state.day}</text></svg>`;
+  $("summary").textContent =
+    `${series[0].toFixed(1)} → ${series[end].toFixed(1)}  (${format(series[end] - series[0])})`;
 }
-
-function pushLog(text: string): void {
-  const li = document.createElement("li");
-  li.textContent = text;
-  evLog.prepend(li);
-  while (evLog.children.length > 12) evLog.lastElementChild?.remove();
+function showHistory(show: boolean) {
+  $("trend").classList.toggle("current", show);
+  $("neighbors").classList.toggle("current", !show);
+  $("connections").hidden = show;
+  $("history").hidden = !show;
+  if (show) plot();
 }
+$("trend").onclick = () => showHistory(true);
+$("neighbors").onclick = () => showHistory(false);
+$("period").onchange = plot;
+$("dismiss").onclick = () => {
+  $("inspector").hidden = true;
+};
+mobile.onchange = () => {
+  $("inspector").hidden = mobile.matches;
+};
 
-// ---------------------------------------------------------------------------
-// Map
-// ---------------------------------------------------------------------------
-
-const map = $<HTMLCanvasElement>("map");
-const mctx = map.getContext("2d") as CanvasRenderingContext2D;
-let viewW = 0;
-let viewH = 0;
-let dpr = 1;
-
-function resizeMap(): void {
-  const wrap = map.parentElement as HTMLElement;
-  dpr = window.devicePixelRatio || 1;
-  viewW = wrap.clientWidth;
-  viewH = wrap.clientHeight;
-  map.width = Math.max(1, Math.round(viewW * dpr));
-  map.height = Math.max(1, Math.round(viewH * dpr));
-  map.style.width = `${viewW}px`;
-  map.style.height = `${viewH}px`;
-  draw();
+const query = input("query");
+function matches(text: string) {
+  const q = text.trim().toLowerCase();
+  return world.nodes.filter((n) => n.name.toLowerCase().includes(q));
 }
-
-function proj(x: number, y: number): [number, number] {
-  const pad = 26;
-  const size = Math.max(10, Math.min(viewW, viewH) - pad * 2);
-  const ox = (viewW - size) / 2;
-  const oy = (viewH - size) / 2;
-  return [ox + x * size, oy + y * size];
+function search() {
+  const found = matches(query.value);
+  $("results").hidden = false;
+  $("results").innerHTML = found.map((n) => row(n)).join("") || "<p>No matches found.</p>";
 }
-
-function colour(v: number): string {
-  const h = 4 + (clamp(v) / 100) * 122;
-  return `hsl(${h.toFixed(0)} 64% 47%)`;
+function closeTools() {
+  $("results").hidden = $("filters").hidden = true;
+  $("layers").setAttribute("aria-expanded", "false");
+  query.value = "";
+  query.blur();
 }
-
-function draw(): void {
-  mctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  mctx.clearRect(0, 0, viewW, viewH);
-  mctx.fillStyle = "#0d1015";
-  mctx.fillRect(0, 0, viewW, viewH);
-
-  // edges
-  mctx.lineWidth = 1;
-  for (const e of world.edges) {
-    const a = world.nodes.find((n) => n.id === e.a)!;
-    const b = world.nodes.find((n) => n.id === e.b)!;
-    const [x1, y1] = proj(a.x, a.y);
-    const [x2, y2] = proj(b.x, b.y);
-    if (e.sign === 1) {
-      mctx.strokeStyle = "rgba(140,155,180,0.16)";
-      mctx.setLineDash([]);
-    } else {
-      mctx.strokeStyle = "rgba(224,100,90,0.42)";
-      mctx.setLineDash([3, 4]);
-    }
-    mctx.beginPath();
-    mctx.moveTo(x1, y1);
-    mctx.lineTo(x2, y2);
-    mctx.stroke();
+query.onfocus = query.oninput = search;
+query.onkeydown = (ev) => {
+  if (ev.key === "Enter" && matches(query.value).length) choose(matches(query.value)[0].id);
+  if (ev.key === "ArrowDown") {
+    ev.preventDefault();
+    $("results").querySelector("button")?.focus();
   }
-  mctx.setLineDash([]);
+};
+$("layers").onclick = () => {
+  $("filters").hidden = !$("filters").hidden;
+  $("layers").setAttribute("aria-expanded", String(!$("filters").hidden));
+};
+document.addEventListener("pointerdown", (ev) => {
+  const target = ev.target as Element;
+  if (!target.closest("#finder")) $("results").hidden = true;
+  if (!target.closest(".layer-tool")) {
+    $("filters").hidden = true;
+    $("layers").setAttribute("aria-expanded", "false");
+  }
+});
+document.addEventListener("keydown", (ev) => {
+  if (dialog.open) return;
+  if (ev.key === "Escape") {
+    if (mobile.matches && $("filters").hidden && $("results").hidden) $("inspector").hidden = true;
+    closeTools();
+  }
+  if (ev.key === "/" && document.activeElement !== query) {
+    ev.preventDefault();
+    closeTools();
+    if (mobile.matches) $("inspector").hidden = true;
+    query.focus();
+  }
+});
+$("view-map").onclick = () => {
+  if (mobile.matches) $("inspector").hidden = true;
+  closeTools();
+  atlas.fit();
+};
+for (const id of ["connections", "results", "entries"]) {
+  $(id).onclick = (ev) => {
+    const b = (ev.target as Element).closest<HTMLElement>("[data-id]");
+    if (b) choose(b.dataset.id!);
+  };
+}
 
-  // nodes, biggest first so the small ones sit on top
-  const order = [...world.nodes].sort(
-    (a, b) => (RADIUS[b.kind] ?? 4) - (RADIUS[a.kind] ?? 4),
+// The ledger doubles as the movers list. Sort in either direction over the last seven ticks.
+let sort = "score",
+  direction = -1;
+const category = $<HTMLSelectElement>("category");
+const target = $<HTMLSelectElement>("target");
+for (const kind of new Set(world.nodes.map((n) => n.kind))) {
+  category.add(new Option(title(kind), kind));
+  const group = document.createElement("optgroup");
+  group.label = title(kind);
+  for (const n of world.nodes.filter((n) => n.kind === kind && !n.pinned))
+    group.append(new Option(n.name, n.id));
+  target.append(group);
+}
+const sorts = document.querySelectorAll<HTMLButtonElement>("[data-sort]");
+function ledger() {
+  const change = (id: string) => state.values[id] - history[id][Math.max(0, state.day - 7)];
+  const score = (id: string) => (sort === "score" ? state.values[id] : change(id));
+  for (const b of sorts) {
+    b.classList.toggle("sorted", sort === b.dataset.sort);
+    b.dataset.direction = direction === 1 ? "↑" : "↓";
+  }
+  const list = matches(input("lookup").value).filter((n) => !category.value || n.kind === category.value);
+  list.sort(
+    (a, b) => direction * (sort === "name" ? a.name.localeCompare(b.name) : score(a.id) - score(b.id)),
   );
-  for (const n of order) {
-    const [x, y] = proj(n.x, n.y);
-    const r = RADIUS[n.kind] ?? 4;
-    mctx.beginPath();
-    mctx.arc(x, y, r, 0, Math.PI * 2);
-    mctx.fillStyle = colour(state.values[n.id]);
-    mctx.fill();
-    mctx.lineWidth = n.id === selected ? 2 : 1;
-    mctx.strokeStyle = n.id === selected ? "#ffffff" : "#0a0d12";
-    mctx.stroke();
-  }
-
-  // labels — each one tries right, left, above, below and is skipped if it would collide
-  if (viewW >= 560) {
-    mctx.font = "11px ui-sans-serif, system-ui, sans-serif";
-    mctx.textBaseline = "middle";
-    const placed: Array<[number, number, number, number]> = [];
-    const hits = (x: number, y: number, w: number, h: number) =>
-      placed.some(([px, py, pw, ph]) => x < px + pw && x + w > px && y < py + ph && y + h > py);
-    for (const n of world.nodes) {
-      if (!LABELLED.has(n.kind)) continue;
-      if (viewW < 760 && n.kind === "hold") continue;
-      const [x, y] = proj(n.x, n.y);
-      const r = RADIUS[n.kind] ?? 4;
-      const text = n.name;
-      const tw = mctx.measureText(text).width;
-      const th = 12;
-      const spots: Array<[number, number]> = [
-        [x + r + 4, y - th / 2],
-        [x - r - 4 - tw, y - th / 2],
-        [x - tw / 2, y - r - 4 - th],
-        [x - tw / 2, y + r + 4],
-      ];
-      let spot: [number, number] | null = null;
-      for (const s of spots) {
-        if (!hits(s[0], s[1], tw, th)) {
-          spot = s;
-          break;
-        }
-      }
-      if (!spot) continue;
-      placed.push([spot[0], spot[1], tw, th]);
-      mctx.fillStyle = n.kind === "hold" ? "rgba(160,172,190,0.75)" : "#cdd6e4";
-      mctx.fillText(text, spot[0], spot[1] + th / 2);
-    }
-  }
+  $("entries").innerHTML =
+    list
+      .map((n) => {
+        const d = change(n.id);
+        return row(n, `<span class="change ${d > 0 ? "up" : d < 0 ? "down" : ""}">${format(d)}</span>`);
+      })
+      .join("") || "<p>No matches found.</p>";
+  $("entries").scrollTop = 0;
 }
+for (const b of sorts)
+  b.onclick = () => {
+    direction = sort === b.dataset.sort ? -direction : b.dataset.sort === "name" ? 1 : -1;
+    sort = b.dataset.sort!;
+    ledger();
+  };
+input("lookup").oninput = category.onchange = ledger;
 
-function nearest(px: number, py: number): NodeSpec | null {
-  let best: NodeSpec | null = null;
-  let bd = 16;
-  for (const n of world.nodes) {
-    const [x, y] = proj(n.x, n.y);
-    const d = Math.hypot(x - px, y - py);
-    if (d < bd) {
-      bd = d;
-      best = n;
-    }
-  }
-  return best;
+const effects: Record<string, string> = {
+  whiterun_empire: "Lowers prosperity in Whiterun and its hold.",
+  eastmarch_empire: "Weakens Eastmarch and the Stormcloak Army.",
+  reach_famine: "Lowers prosperity in Markarth and the Reach.",
+  rift_cleared: "Suppresses local bandit activity.",
+  dark_brotherhood_destroyed: "Increases daily noise across Skyrim over time.",
+  thieves_guild_restored: "Strengthens the guild and suppresses bandits across Skyrim.",
+};
+narratives.forEach((n) => {
+  const label = document.createElement("label");
+  label.innerHTML = `<span>${n.label}<small>${effects[n.id] ?? ""}</small></span><input type="checkbox" role="switch" />`;
+  label.querySelector("input")!.onchange = (ev) => {
+    const enabled = (ev.target as HTMLInputElement).checked;
+    if (enabled) active.add(n.id);
+    else active.delete(n.id);
+    $("active").hidden = active.size === 0;
+    $("active").textContent = String(active.size);
+    record(`${enabled ? "Started" : "Ended"} · ${n.label}`);
+  };
+  $("stories").append(label);
+});
+function readout(field: HTMLInputElement) {
+  document.querySelector("output[for=" + field.id + "]")!.textContent =
+    field.valueAsNumber.toFixed(2) + (field.id === "relax" ? "×" : "");
 }
+function defaults() {
+  input("noise").value = String(world.noise);
+  input("relax").value = "1";
+  readout(input("noise"));
+  readout(input("relax"));
+}
+$("defaults").onclick = defaults;
+for (const field of [input("noise"), input("relax")]) field.oninput = () => readout(field);
 
-map.addEventListener("mousemove", (ev) => {
-  const rect = map.getBoundingClientRect();
-  const px = ev.clientX - rect.left;
-  const py = ev.clientY - rect.top;
-  const n = nearest(px, py);
-  if (!n) {
-    tip.hidden = true;
+const titles: Record<string, string> = {
+  ledger: "Economy ledger",
+  events: "World events",
+  settings: "Model settings",
+  help: "How to play",
+  log: "Activity log",
+  trade: "Player activity",
+  restart: "Reset simulation?",
+};
+function openPanel(id: string) {
+  play(false);
+  closeTools();
+  $("dialog-title").textContent = titles[id];
+  for (const section in titles) $(section).hidden = section !== id;
+  dialog.dataset.panel = id;
+  if (id === "ledger") ledger();
+  if (id === "trade") target.value = node(selected).pinned ? "" : selected;
+  if (id === "log")
+    $("records").innerHTML = records.length
+      ? `<ol>${records.join("")}</ol>`
+      : "<p>Player activity and changes to world events will appear here.</p>";
+  dialog.showModal();
+  dialog.scrollTop = 0;
+}
+for (const b of document.querySelectorAll<HTMLButtonElement>("[data-open]")) {
+  b.onclick = () => openPanel(b.dataset.open!);
+}
+$("reset").onclick = () => openPanel("restart");
+$("close").onclick = $("cancel").onclick = () => dialog.close();
+dialog.onclick = (ev) => {
+  if (ev.target !== dialog) return;
+  const r = dialog.getBoundingClientRect();
+  if (ev.clientX < r.left || ev.clientX > r.right || ev.clientY < r.top || ev.clientY > r.bottom)
+    dialog.close();
+};
+$("confirm").onclick = () => {
+  dialog.close();
+  reset();
+};
+input("delta").oninput = () => input("delta").setCustomValidity("");
+$("trade").onsubmit = (ev) => {
+  ev.preventDefault();
+  const delta = input("delta").valueAsNumber;
+  if (!delta) {
+    input("delta").setCustomValidity("Choose a nonzero change.");
+    input("delta").reportValidity();
     return;
   }
-  const v = state.values[n.id];
-  tip.hidden = false;
-  tip.style.left = `${px}px`;
-  tip.style.top = `${py}px`;
-  tip.innerHTML = `<div class="t-name"></div><div class="t-meta"></div>`;
-  (tip.querySelector(".t-name") as HTMLElement).textContent = n.name;
-  (tip.querySelector(".t-meta") as HTMLElement).textContent =
-    `${n.kind} · ${v.toFixed(1)} · ${tierOf(v).label}`;
-});
-
-map.addEventListener("mouseleave", () => {
-  tip.hidden = true;
-});
-
-map.addEventListener("click", (ev) => {
-  const rect = map.getBoundingClientRect();
-  const n = nearest(ev.clientX - rect.left, ev.clientY - rect.top);
-  if (n) {
-    selected = n.id;
-    updatePanel();
-    draw();
-  }
-});
-
-// ---------------------------------------------------------------------------
-// Chart
-// ---------------------------------------------------------------------------
-
-const chart = $<HTMLCanvasElement>("chart");
-const cctx = chart.getContext("2d") as CanvasRenderingContext2D;
-
-function drawChart(): void {
-  const cdpr = window.devicePixelRatio || 1;
-  const w = chart.clientWidth || 280;
-  const h = 150;
-  chart.width = Math.round(w * cdpr);
-  chart.height = Math.round(h * cdpr);
-  cctx.setTransform(cdpr, 0, 0, cdpr, 0, 0);
-  cctx.clearRect(0, 0, w, h);
-
-  const hist = history[selected] ?? [];
-  const windowDays = 120;
-  const pts = hist.slice(Math.max(0, hist.length - windowDays));
-
-  cctx.strokeStyle = "#1c2430";
-  cctx.lineWidth = 1;
-  for (const yv of [0, 25, 50, 75, 100]) {
-    const y = h - 8 - (yv / 100) * (h - 16);
-    cctx.beginPath();
-    cctx.moveTo(0, y);
-    cctx.lineTo(w, y);
-    cctx.stroke();
-  }
-
-  if (pts.length < 2) {
-    cctx.fillStyle = "#8794a6";
-    cctx.font = "12px ui-sans-serif, system-ui, sans-serif";
-    cctx.fillText("history builds as days pass", 8, h / 2);
-    return;
-  }
-
-  cctx.beginPath();
-  pts.forEach((v, i) => {
-    const x = (i / (pts.length - 1)) * (w - 2) + 1;
-    const y = h - 8 - (clamp(v) / 100) * (h - 16);
-    if (i === 0) cctx.moveTo(x, y);
-    else cctx.lineTo(x, y);
-  });
-  cctx.strokeStyle = "#e0a44a";
-  cctx.lineWidth = 1.6;
-  cctx.stroke();
-
-  cctx.fillStyle = "#8794a6";
-  cctx.font = "11px ui-sans-serif, system-ui, sans-serif";
-  cctx.fillText(`${pts[0].toFixed(0)} → ${pts[pts.length - 1].toFixed(0)}`, 6, 12);
-}
-
-// ---------------------------------------------------------------------------
-// Wiring
-// ---------------------------------------------------------------------------
-
-function refresh(): void {
-  updatePanel();
-  draw();
-  dayLabel.textContent = `Day ${state.day}`;
-}
-
-document.querySelectorAll<HTMLButtonElement>("button[data-days]").forEach((b) => {
-  b.addEventListener("click", () => step(Number(b.dataset.days ?? "1")));
-});
-
-$<HTMLButtonElement>("reset").addEventListener("click", reset);
-
-$<HTMLButtonElement>("ev-apply").addEventListener("click", () => {
-  const node = evNode.value;
-  const delta = Number(evDelta.value);
-  if (!Number.isFinite(delta) || delta === 0) return;
-  const n = world.nodes.find((x) => x.id === node)!;
-  step(1, [{ node, delta }]);
-  pushLog(`day ${state.day}: ${n.name} ${delta > 0 ? "+" : ""}${delta}`);
-});
-
-const noiseSlider = $<HTMLInputElement>("noise");
-const relaxSlider = $<HTMLInputElement>("relax");
-noiseSlider.value = String(noise);
-relaxSlider.value = String(relaxScale);
-noiseSlider.addEventListener("input", () => {
-  noise = Number(noiseSlider.value);
-});
-relaxSlider.addEventListener("input", () => {
-  relaxScale = Number(relaxSlider.value);
-});
-
-fillNodeSelect();
-buildNarratives();
-refresh();
-resizeMap();
-new ResizeObserver(() => resizeMap()).observe(map.parentElement as HTMLElement);
-window.addEventListener("resize", () => resizeMap());
+  const id = target.value;
+  choose(id);
+  step(1, [{ node: id, delta }]);
+  const message = `${node(id).name} · ${format(delta)} applied`;
+  record(message);
+  notify(message);
+};
+reset();

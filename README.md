@@ -26,18 +26,23 @@ npm run smoke      # headless model checks, no browser needed
 
 ## What you can do on the page
 
-- **Advance time** — +1 / +7 / +30 / +365 days. Balance is evaluated over the first
-  in-game year. You can keep advancing after that.
-- **Player activity** — pick any node, pick a delta, and apply it; one day passes. (Selling an
-  enchanted sword to Belethor's General Goods is `belethors +6`.)
-- **Narrative** — toggle events like *Whiterun Hold falls to the Empire*, *Famine in the Reach*,
-  *Destroy the Dark Brotherhood* or *Thieves Guild restored*. Most are caps that drag a node toward
-  a new resting point while they are on; some are kind-wide (a restored guild squeezes every bandit
-  band), and one is a noise ramp (with the Brotherhood gone every day is a little noisier than the
-  last).
-- **Model** — sliders for the noise and the anchor scale, so the dynamics can be felt rather than
-  argued about. The anchor is per kind: a capital is slow, a farm is not.
-- **Click any node** — its value, tier, and a history chart. Hover for values.
+- **World Map** shows capitals and villages. Drag to pan, pinch or scroll to zoom, or
+  enable Local detail in Layers. At province scale, capitals represent their holds'
+  trade routes. Local detail shows all 77 nodes and their actual connections.
+- **Search** with `/` or select a marker to see prosperity, follow connections and
+  chart up to a year of history. The **Ledger** filters by kind and sorts by name,
+  prosperity or change over the last seven days.
+- **Advance time** in steps of 1, 7, 30 or 365 days, or play one day per second.
+  Opening a dialog pauses playback. Balance is evaluated over the first in-game year.
+- **Player activity** changes a selected economy and advances one day. Try adding six
+  points to Belethor's General Goods. The Legion and Thalmor are fixed sources.
+- **Events** toggle ongoing effects such as famine in the Reach or restoration of the
+  Thieves Guild. Check the activity log for event toggles and player actions.
+- **Model settings** control daily noise and the strength of the pull toward each
+  economy's resting value. Reset clears the run and restores the defaults.
+
+The [map and regional illustrations](docs/artwork.md) are stylized. Marker positions
+are adjusted for readability and have no effect on the simulation.
 
 ## First-pass caveats
 

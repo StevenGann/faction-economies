@@ -1,59 +1,215 @@
-<!doctype html>
+﻿<!doctype html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Faction Economies — a Skyrim prosperity model</title>
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#10171d" />
+    <link rel="icon" href="/crest.svg" />
+    <title>Faction Economies — Skyrim</title>
   </head>
   <body>
-    <header class="top">
-      <div class="brand">
-        <h1>Faction Economies</h1>
-        <p>Skyrim prosperity model — scalar nodes, signed edges, three drivers.</p>
-      </div>
-      <div class="clock">
-        <span id="day">Day 0</span>
-        <div class="ticks">
-          <button data-days="1">+1 day</button>
-          <button data-days="7">+7</button>
-          <button data-days="30">+30</button>
-          <button data-days="365">+365</button>
-          <button id="reset" class="ghost">Reset</button>
-        </div>
+    <header class="mast">
+      <h1><img src="/crest.svg" alt="" width="42" height="42" />Faction Economies</h1>
+      <nav aria-label="Simulation">
+        <button id="view-map" class="current"><i data-icon="map"></i><span>World Map</span></button>
+        <button data-open="ledger"><i data-icon="book"></i>Ledger</button>
+        <button data-open="events"><i data-icon="scroll"></i>Events <b id="active" hidden></b></button>
+      </nav>
+      <div class="utilities">
+        <button data-open="settings" title="Model settings" aria-label="Model settings">
+          <i data-icon="settings"></i><span>Model settings</span>
+        </button>
+        <button data-open="help" title="How to play" aria-label="How to play">
+          <i data-icon="help"></i>
+        </button>
       </div>
     </header>
     <main>
-      <aside class="panel left">
-        <h2>Player activity</h2>
-        <p class="hint">Buying and selling is the lever: pick a node and a size, and one day passes.</p>
-        <label class="field"><span>Node</span><select id="ev-node"></select></label>
-        <label class="field"><span>Delta</span><input id="ev-delta" type="number" value="6" min="-30" max="30" step="1" /></label>
-        <button id="ev-apply">Apply — one day</button>
-        <ul id="ev-log" class="log"></ul>
-
-        <h2>Narrative</h2>
-        <div id="narratives"></div>
-
-        <h2>Model</h2>
-        <label class="field"><span>Noise</span><input id="noise" type="range" min="0" max="3" step="0.05" /></label>
-        <label class="field"><span>Anchor scale</span><input id="relax" type="range" min="0" max="2" step="0.05" /></label>
-        <p class="hint">Noise is the daily random walk; the anchor pulls each node toward its own activity, by kind — a capital is slow, a farm is not.</p>
-      </aside>
-
-      <section class="mapwrap">
-        <canvas id="map"></canvas>
-        <div id="tip" class="tip" hidden></div>
+      <section id="atlas" aria-label="Interactive map of Skyrim">
+        <div id="viewport">
+          <div id="land"></div>
+          <svg id="routes" aria-hidden="true"></svg>
+          <div id="markers"></div>
+        </div>
+        <div id="tip" hidden></div>
+        <div class="map-tools">
+          <div id="finder">
+            <label class="search"
+              ><i data-icon="search"></i
+              ><input
+                type="search"
+                id="query"
+                aria-label="Search locations and factions"
+                placeholder="Search the map"
+                autocomplete="off"
+              /><kbd>/</kbd></label
+            >
+            <div id="results" class="floating" hidden></div>
+          </div>
+          <div class="layer-tool">
+            <button id="layers" aria-expanded="false" aria-controls="filters" aria-label="Map layers">
+              <i data-icon="layers"></i><span>Layers</span><i data-icon="down"></i>
+            </button>
+            <div id="filters" class="floating" hidden>
+              <h3>Map layers</h3>
+              <label><input type="checkbox" id="links" checked /> Connections</label>
+              <label><input type="checkbox" id="labels" checked /> Place names</label>
+              <label><input type="checkbox" id="detail" /> Local detail</label>
+              <p>Local detail zooms to individual nodes. Red dashed lines show predation.</p>
+            </div>
+          </div>
+        </div>
+        <svg class="compass" viewBox="-50 -65 100 115" aria-hidden="true">
+          <text text-anchor="middle" y="-49">N</text>
+          <g fill="none" stroke="currentColor">
+            <circle r="33" />
+            <circle r="30" stroke-dasharray="1 4.236" />
+            <circle r="23" />
+            <path d="M0-44 6-8 44 0 6 8 0 44 -6 8 -44 0 -6-8Z" fill="#10181f" />
+            <path d="M0 0V-44L6-8ZM0 0H44L6 8ZM0 0V44L-6 8ZM0 0H-44L-6-8Z" fill="currentColor" />
+            <path d="M-9-9-26-26M9 9 26 26M-9 9-26 26M9-9 26-26" />
+          </g>
+        </svg>
+        <div id="legend"></div>
+        <div class="zoom">
+          <button id="plus" title="Zoom in" aria-label="Zoom in"><i data-icon="plus"></i></button>
+          <button id="minus" title="Zoom out" aria-label="Zoom out"><i data-icon="minus"></i></button>
+          <button id="fit" title="Fit map" aria-label="Fit map"><i data-icon="fit"></i></button>
+        </div>
       </section>
-
-      <aside class="panel right">
-        <h2 id="sel-name">Select a node</h2>
-        <p id="sel-kind" class="hint"></p>
-        <p id="sel-value" class="value"></p>
-        <canvas id="chart"></canvas>
-        <h2>Top movers, 7 days</h2>
-        <ul id="movers" class="movers"></ul>
+      <aside id="inspector" aria-label="Selected location">
+        <div id="scene">
+          <button id="dismiss" aria-label="Close details"><i data-icon="x"></i></button>
+          <div id="kind"></div>
+          <h2 id="name"></h2>
+        </div>
+        <div class="score">
+          <div class="line">
+            <h3>Prosperity</h3>
+            <span id="tier"></span>
+          </div>
+          <div class="line">
+            <div><strong id="value"></strong> <span>/ 100</span></div>
+            <span id="rest"></span>
+          </div>
+          <div id="meter"><div></div></div>
+        </div>
+        <div class="tabs">
+          <button id="neighbors" class="current">Connections <span id="count"></span></button>
+          <button id="trend"><i data-icon="chart"></i>History</button>
+        </div>
+        <div id="connections"></div>
+        <div id="history" hidden>
+          <div class="line">
+            <h3>Prosperity history</h3>
+            <select id="period" aria-label="Chart period">
+              <option value="7">7 days</option>
+              <option value="30" selected>30 days</option>
+              <option value="365">365 days</option>
+            </select>
+          </div>
+          <div id="plot"></div>
+          <p id="summary"></p>
+        </div>
+        <div class="action">
+          <button class="primary" data-open="trade"><i data-icon="coins"></i>Player activity</button>
+        </div>
       </aside>
     </main>
+    <footer>
+      <div class="date"><i data-icon="sun"></i><span id="day"></span></div>
+      <div class="time">
+        <button id="play" title="Play" aria-label="Play"></button>
+        <button data-days="1" aria-label="Advance one day">+1<span> day</span></button>
+        <button data-days="7">+7<span> days</span></button>
+        <button data-days="30">+30<span> days</span></button>
+        <button data-days="365">+365<span> days</span></button>
+        <button id="reset" title="Reset simulation" aria-label="Reset simulation">
+          <i data-icon="reset"></i>
+        </button>
+      </div>
+      <button id="journal" data-open="log"><i data-icon="log"></i><span>Activity log</span></button>
+      <div class="world"><i data-icon="globe"></i>World prosperity <strong id="mean"></strong></div>
+    </footer>
+    <dialog aria-labelledby="dialog-title">
+      <header class="line">
+        <h2 id="dialog-title"></h2>
+        <button id="close" aria-label="Close"><i data-icon="x"></i></button>
+      </header>
+      <section id="ledger" hidden>
+        <div class="line">
+          <label class="search"
+            ><i data-icon="search"></i
+            ><input type="search" id="lookup" aria-label="Search ledger" placeholder="Search ledger"
+          /></label>
+          <select id="category" aria-label="Filter by type">
+            <option value="">All types</option>
+          </select>
+        </div>
+        <div class="sort">
+          <button data-sort="name">Name</button><button data-sort="score">Prosperity</button
+          ><button data-sort="change">7d change</button>
+        </div>
+        <div id="entries"></div>
+      </section>
+      <section id="events" hidden>
+        <p>Toggle ongoing events. Their effects apply as days pass.</p>
+        <div id="stories"></div>
+      </section>
+      <section id="settings" hidden>
+        <label for="noise" class="line">Daily noise <output for="noise"></output></label>
+        <input id="noise" type="range" min="0" max="3" step="0.05" />
+        <p>Random daily variation. Active events can add more noise.</p>
+        <label for="relax" class="line">Anchor strength <output for="relax"></output></label>
+        <input id="relax" type="range" min="0" max="2" step="0.05" />
+        <p>How strongly each economy returns to its resting value.</p>
+        <button id="defaults">Restore defaults</button>
+      </section>
+      <section id="help" hidden>
+        <h3>Explore Skyrim</h3>
+        <p>
+          Choose a marker or press / to search. Castles mark capitals and diamonds mark villages. Routes
+          between capitals summarize trade between their holds.
+        </p>
+        <p>
+          Drag to pan. Zoom with the wheel, pinch or + and − buttons to see holds, businesses, guilds and
+          other factions. Select any connection to follow it.
+        </p>
+        <h3>Run the economy</h3>
+        <p>
+          Play advances one day per second. Each day, trade narrows the gap in prosperity. Predation widens
+          it. The Legion and Thalmor stay fixed.
+        </p>
+        <p>
+          Use Player activity to change a location's prosperity and advance one day. Toggle Events for
+          lasting changes. The Ledger ranks all locations by prosperity or change over the last seven days.
+        </p>
+        <p>Refreshing clears your simulation. Reset starts a new run with the same random seed.</p>
+      </section>
+      <section id="log" hidden><div id="records"></div></section>
+      <form id="trade" hidden>
+        <label
+          >Location or faction<select id="target" required>
+            <option value="">Choose a location</option>
+          </select></label
+        >
+        <label
+          >Prosperity change<input type="number" id="delta" min="-30" max="30" step="1" value="6" required
+        /></label>
+        <p>
+          Enter −30 to +30 points. Trade, events and daily variation also affect the result. Fixed sources
+          cannot be changed.
+        </p>
+        <button class="primary">Apply &amp; advance one day</button>
+      </form>
+      <section id="restart" hidden>
+        <p>Clear history, events and activity, restore model defaults and return to day 0?</p>
+        <div class="line">
+          <button id="cancel">Cancel</button><button class="primary" id="confirm">Reset simulation</button>
+        </div>
+      </section>
+    </dialog>
+    <div id="notice" role="status" hidden></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
