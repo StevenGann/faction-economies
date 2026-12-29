@@ -1,15 +1,57 @@
-﻿# Atlas artwork
+# World Map image credits
 
-Generated with the built-in image generation tool for this frontend. The terrain was
-encoded as [terrain.webp](../public/art/terrain.webp). The nine scenes were split into
-individual WebP files in [public/art](../public/art) named for their respective capitals.
-The inspector uses the artwork for the surrounding region. Map markers, labels and
-connections are separate interactive elements.
+The [World Map](../src/atlas.ts) uses a satellite view of Skyrim and screenshots
+from *The Elder Scrolls V: Skyrim*. All ten images ship locally in
+[`public/art/`](../public/art/). The project's MIT licence covers the code.
+Game imagery remains © Bethesda Softworks. This is an unofficial fan project.
 
-## Terrain prompt
+## Terrain
 
-Create a full bleed landscape 3:2 map terrain asset for a premium Nordic medieval strategy game. A breathtakingly detailed illustrated overhead cartographic relief map of the WHOLE rugged northern province of Skyrim imagined as a wintry Norse country. NO words, no letters, NO symbols or icons, NO settlements or buildings, no borders or divisions, no grid, no routes, no compass, no UI, no decorative borders, only wild terrain. This is a dark atlas, a hand engraved and meticulously shaded cool slate-blue charcoal on midnight blue ink illustration, scratchy fine etching and subtle stone grain. All low key and dark desaturated, near-black shadowed conifer forests, stormy blue-grey mountain ridges with fine silver-blue snowy etched highlights, almost black ink sea, fine muted lighter blue winding rivers with tributaries and slender lakes. Beautiful old print cartography with dimensional mountain ranges drawn individually in slightly oblique birds-eye perspective, thousands of tiny individual pine silhouettes on the dark plains. Rich texture, readable geography. No parchment brown, no green, no bright white, no sky or horizon. Large scale with lots of negative space between mountains for markers to be added later. Composition: The far north, top 12 percent, is a narrow strip of dark cold sea with tiny broken islets and jagged fjords at top left and top right, northern coast silhouettes. Land continues beyond the frame on left right and bottom. Mountain groups across north east with snowy caps, mountains on far western edge, an open expansive dark central plain with wide meandering river running east from the center, an impressive big snowy range slightly below and right of center at 62 percent x and 69 percent y, long narrow lake in southeast, dark forested foothills and mountain ranges on southern edge. Very high-quality original artistry, subtle brooding and tactile like an engraved blue-black atlas, cohesive, full bleed edge to edge.
+[`terrain.webp`](../public/art/terrain.webp) is a cropped, resized copy of the
+[Skyrim Satellite Map](https://srmap.uesp.net/) by the Unofficial Elder Scrolls
+Pages (UESP), sourced from [Modmapper](https://modmapper.com/).
+The [UESP map team](https://en.uesp.net/wiki/UESPWiki:Skyrim_Map_Design) documented
+how they captured the terrain. See [Skyrim Maps](https://en.uesp.net/wiki/Skyrim:Maps),
+its [contributors](https://en.uesp.net/w/index.php?title=Skyrim:Maps&action=history) and the
+[UESP copyright policy](https://en.uesp.net/wiki/UESPWiki:Copyright_and_Ownership).
+The map composition and this adaptation are shared under
+[CC BY-SA 2.5](https://creativecommons.org/licenses/by-sa/2.5/).
+Bethesda retains the rights to the underlying game visuals.
 
-## Regional scenes prompt
+The source tiles are `https://tiles.modmapper.com/4/{x}/{y}.jpg`, columns 0–14
+and rows 1–11, numbered from the northwest. The crop starts at (128, 272) in
+the full zoom-4 grid and measures 3520 × 2576 pixels. It was resized to
+2304 × 1686 and encoded as WebP. The UI darkens the map and draws the routes,
+markers and labels separately.
 
-Create a single wide landscape 16:9 asset sheet, a precise seamless contact sheet grid of exactly 3 equal columns by 3 equal rows, showing nine SEPARATE panoramic Nordic fantasy environment paintings. All nine rectangles exactly same size, no spaces, no gutters, no margins, no borders. NO letters, words, labels, UI, people, frames, split each third of the canvas exactly. Each image has a dramatic sky and is a distinct Skyrim-inspired regional landscape for the header of a fantasy economic atlas, beautiful painterly realistic detailed concept art. Muted cold desaturated blue gray tones with touches of honey golden light, snow mountains, atmospheric mist and high contrast dark foreground silhouettes. Architectural subjects are clear, medium close and centered vertically, not distant. Top LEFT: Whiterun, huge high Nordic timber longhall with multiple ornate steep golden shingled roofs crowning a rocky hill, walled wooden houses cascading down, golden tundra, snow peaks behind, warm sunset lighting. Top MIDDLE: Solitude, a clustered Nordic stone city with towers and spires on a very high stone arch over the blue sea. Top RIGHT: Windhelm, massive dark gray angular stone fortress with a bridge across a frozen river, blowing snow. Middle LEFT: Markarth, tall bronze and stone dwarven city carved into the sides of soaring cliffs along a waterfall. Middle CENTER: Riften, a lovely Nordic timber market town with piers on a mountain lake in golden autumn birch trees. Middle RIGHT: Winterhold, lonely ancient stone wizard college atop a steep icy rock spire by a huge stone bridge, snowy mountains. Bottom LEFT: Falkreath, timber houses in dense moody pine forests in mountains. Bottom CENTER: Dawnstar, snow-covered tiny fishing town on a rocky cold bay with a Nordic sailing ship. Bottom RIGHT: Morthal, eerie foggy peat marsh village with thatched wooden houses on stilts, dark forest, still water under pale overcast sky. Beautiful hand painted fantasy travel vistas, highly detailed. Each a full painting. Exactly nine distinct images.
+The capital and village markers use [Skyrim map coordinates](https://itemaps.com/maps/skyrim)
+and [Modmapper's grid](https://github.com/thallada/modmapper-web).
+For game coordinates (x, y), the corresponding point in the crop before resizing
+is (1696 + x / 128, 1360 − y / 128) in pixels from the top left.
+The atlas stores positions as percentages. Nearby businesses and factions are
+spread out so they can be selected individually.
+
+## Hold capitals
+
+The detail panel shows the capital of the selected location's region. Each
+source link goes to the file page on The Elder Scrolls Wiki, including its rights
+notice. The local copies are WebP images up to 640 pixels wide. The panel crops
+them to fit the screen.
+
+| Local image | Screenshot and source | Wiki uploader |
+| --- | --- | --- |
+| [dawnstar.webp](../public/art/dawnstar.webp) | [The Sea Squall in port](https://elderscrolls.fandom.com/wiki/File:Dawnstar_-_Harbor_(Skyrim).jpg) | Nehpys |
+| [falkreath.webp](../public/art/falkreath.webp) | [Town seen from the northwest](https://elderscrolls.fandom.com/wiki/File:Falkreath.jpg) | Nehpys |
+| [markarth.webp](../public/art/markarth.webp) | [Stone towers and waterfalls](https://elderscrolls.fandom.com/wiki/File:Markarth.jpg) | Timeoin |
+| [morthal.webp](../public/art/morthal.webp) | [The docks](https://elderscrolls.fandom.com/wiki/File:MorthalDocks.jpg) | AgentOfMara |
+| [riften.webp](../public/art/riften.webp) | [The marketplace from above](https://elderscrolls.fandom.com/wiki/File:Riften_City_View.jpg) | Xenowiki824 |
+| [solitude.webp](../public/art/solitude.webp) | [The arch over the waterfront](https://elderscrolls.fandom.com/wiki/File:Solitude_-_Water_Arch_(Skyrim).png) | Nehpys |
+| [whiterun.webp](../public/art/whiterun.webp) | [Dragonsreach above the city](https://elderscrolls.fandom.com/wiki/File:Whiterun_Skyrim.png) | Ghost Anubis |
+| [windhelm.webp](../public/art/windhelm.webp) | [The bridge to the city gates](https://elderscrolls.fandom.com/wiki/File:Bridge_Leading_To_Windhelm_Skyrim.png) | Ghost Anubis |
+| [winterhold.webp](../public/art/winterhold.webp) | [The town and the College](https://elderscrolls.fandom.com/wiki/File:Winterholdcity.png) | Zimakaru |
+
+The file pages identify Bethesda Softworks as the rights holder and describe
+the wiki's use as fair use or fair dealing. The [wiki's copyright policy](https://elderscrolls.fandom.com/wiki/The_Elder_Scrolls_Wiki:Copyrights)
+treats image rights separately from article text. These notices do not grant
+a general licence to reuse the screenshots. Assess any further use in its own
+context.

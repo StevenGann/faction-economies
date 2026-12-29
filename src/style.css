@@ -258,7 +258,7 @@ main {
 }
 #land {
   background: url("/art/terrain.webp") center/100% 100%;
-  filter: brightness(0.84) saturate(0.8);
+  opacity: 0.41;
 }
 #viewport::after {
   content: "";
@@ -269,7 +269,7 @@ main {
   box-shadow: inset 0 0 42px #030b1280;
 }
 #routes {
-  stroke: #dfcdae99;
+  stroke: #efdbb7b3;
   stroke-width: 1.3;
   fill: none;
   stroke-dasharray: 4 4;
@@ -614,7 +614,7 @@ input {
   isolation: isolate;
   flex: none;
   position: relative;
-  background: center 35% / cover;
+  background: center top / cover;
   min-height: clamp(145px, 22dvh, 255px);
   display: flex;
   flex-direction: column;
@@ -931,6 +931,13 @@ dialog p {
 dialog h3 {
   color: var(--gold);
 }
+#help a {
+  color: inherit;
+  text-underline-offset: 3px;
+}
+#help a:hover {
+  color: var(--gold);
+}
 dialog p + p,
 dialog h3 + p {
   margin-top: 10px;
@@ -1196,9 +1203,6 @@ dialog[data-panel="ledger"] {
   }
 }
 @media (max-width: 800px) {
-  #land {
-    background-size: cover;
-  }
   body {
     grid-template-rows: 62px 1fr calc(66px + env(safe-area-inset-bottom));
   }
@@ -1330,6 +1334,10 @@ dialog[data-panel="ledger"] {
   .zoom {
     bottom: 55px;
   }
+  :root:not(.metro) .zoom {
+    left: var(--gutter);
+    right: auto;
+  }
   .zoom button {
     width: 36px;
     height: 36px;
@@ -1415,6 +1423,13 @@ dialog[data-panel="ledger"] {
   }
 }
 @media (max-width: 375px) {
+  .capital strong {
+    font-size: 13px;
+  }
+  .capital span {
+    width: 26px;
+    height: 26px;
+  }
   .zoom {
     right: 5px;
   }

@@ -45,8 +45,9 @@ npm run smoke      # headless model checks, no browser needed
 - **Model settings** control daily noise and the strength of the pull toward each
   economy's resting value. Reset clears the run and restores the defaults.
 
-The [map and regional illustrations](docs/artwork.md) are stylized. Marker positions
-are adjusted for readability and have no effect on the simulation.
+World Map uses UESP terrain and in-game screenshots of the nine hold capitals.
+See the [image credits and reuse notes](docs/artwork.md). The map spreads out
+nearby businesses and factions for readability. Positions have no effect on the simulation.
 
 The Metro diagram takes inspiration from the 2015 *Skyrim Metro System Map* by
 Atelier Cartographica. Its [corridors](src/data/corridors.ts) show possible paths
@@ -71,4 +72,5 @@ building the first cut.
 
 ## Licence
 
-MIT — see [LICENSE](LICENSE).
+The code is [MIT licensed](LICENSE). The [map and screenshots](docs/artwork.md)
+have separate terms.
